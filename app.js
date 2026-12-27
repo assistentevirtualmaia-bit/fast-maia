@@ -1,8 +1,10 @@
 /* FAST MAIA — triagem last mile, execução local/offline e interface web. */
 'use strict';
 
-const STORE_KEY = 'fastmaia-pwa-v1';
+const ACTIVE_BASE_ID = new URLSearchParams(location.search).get('base') || 'local';
+const STORE_KEY = ACTIVE_BASE_ID === 'local' ? 'fastmaia-pwa-v1' : `fastmaia-pwa-v1:${encodeURIComponent(ACTIVE_BASE_ID)}`;
 const LEGACY_KEY = 'fastmaia-v1';
+const OPERATOR_MODE = new URLSearchParams(location.search).get('modo') === 'operacao';
 const DUPLICATE_WINDOW_MS = 2000;
 const DEMO_ROWS = [
   {codigo:'DEMO-001',nome:'Ana Souza',etiqueta:'ROTA CENTRO · M02 · N1',fala:'Centro, módulo dois, nível um',city:'São Paulo',neighborhood:'Centro',street:'Rua da Consolação',cep:'01302000',content:'Acessório eletrônico',volume:'1'},
@@ -10,8 +12,10 @@ const DEMO_ROWS = [
   {codigo:'DEMO-003',nome:'Carla Mendes',etiqueta:'ROTA SUL · M04 · N1',fala:'Vila Mariana, módulo quatro, nível um',city:'São Paulo',neighborhood:'Vila Mariana',street:'Rua Domingos de Morais',cep:'04010000',content:'Roupa',volume:'2'},
   {codigo:'DEMO-004',nome:'Diego Rocha',etiqueta:'ROTA ABC · M01 · N3',fala:'Santo André, módulo um, nível três',city:'Santo André',neighborhood:'Centro',street:'Rua Coronel Oliveira Lima',cep:'09010000',content:'Peça automotiva',volume:'1'}
 ];
-const DEFAULT_SETTINGS = {feedback:'voice',speakField:'label',voiceName:'',rate:1,errorSound:'low',defaultGroup:'city',repeatGuard:true,syncSeconds:60,sheetUrl:''};
+const DEFAULT_SETTINGS = {feedback:'voice',speakField:'label',voiceName:'',rate:1,errorSound:'low',defaultGroup:'city',repeatGuard:true,syncSeconds:60,sheetUrl:'',catalogUrl:''};
 let store = loadStore();
+let sharedBases = [];
+let selectedSharedBase = null;
 let currentMode = 'CHEGADA';
 let currentFilter = 'all';
 let cameraStream = null;
@@ -51,8 +55,8 @@ function byId(id){return document.getElementById(id)}
 function showScreen(name){
   document.querySelectorAll('.screen').forEach(el=>el.classList.toggle('active',el.id===`screen-${name}`));
   document.querySelectorAll('[data-screen]').forEach(el=>el.classList.toggle('active',el.dataset.screen===name));
-  const title={triage:'Triagem last mile',reader:'Câmera e leitor',routes:'Rotas e carga',base:'Base de pedidos',history:'Histórico da sessão',settings:'Ajustes de voz'}[name]||'FAST MAIA';
-  byId('mobileSubtitle').textContent=title;
+  const title={triage:'Triagem last mile',reader:'Câmera e leitor',routes:'Rotas e carga',base:'Base de pedidos',history:'Histórico da sessão',settings:'Administração'}[name]||'FAST MAIA';
+  if(byId('mobileSubtitle'))byId('mobileSubtitle').textContent=title;
   window.scrollTo({top:0,behavior:'smooth'});
   if(name==='reader')setTimeout(()=>byId('scanInput').focus({preventScroll:true}),100);
   if(name==='routes'){renderLoadBoard();renderLocationBoard();}
@@ -349,7 +353,74 @@ function downloadTemplateCsv(){
   downloadText('modelo-fast-maia.csv','\ufeff'+content,'text/csv;charset=utf-8');
 }
 function downloadExampleXlsx(){const link=document.createElement('a');link.href='Modelo-FAST-MAIA.xlsx';link.download='Modelo-FAST-MAIA.xlsx';link.click();}
+function downloadSharedModel(kind){const file=kind==='routes'?'modelo-rotas-compartilhadas.csv':'modelo-registro-bases.csv';const link=document.createElement('a');link.href=file;link.download=file;link.click();}
 function downloadText(filename,text,type){const url=URL.createObjectURL(new Blob([text],{type})),link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
+function catalogUrl(){return new URLSearchParams(location.search).get('catalogo')||store.settings.catalogUrl||'';}
+function isGoogleCsvUrl(value){try{const url=new URL(value);return url.protocol==='https:'&&['docs.google.com','docs.googleusercontent.com'].includes(url.hostname);}catch{return false;}}
+function saveBaseCatalog(){
+  const url=byId('baseCatalogUrl').value.trim();if(!isGoogleCsvUrl(url)){toast('Use o link HTTPS CSV publicado do Google Sheets.','error');return;}
+  store.settings.catalogUrl=url;persist();loadBaseCatalog(true);
+}
+async function loadBaseCatalog(showMessage=false){
+  const url=catalogUrl();if(!url)return;
+  if(byId('baseCatalogUrl'))byId('baseCatalogUrl').value=url;
+  if(!isGoogleCsvUrl(url)){if(byId('catalogStatus'))byId('catalogStatus').textContent='O catálogo precisa ser um CSV HTTPS publicado pelo Google Sheets.';return;}
+  try{
+    if(byId('catalogStatus'))byId('catalogStatus').textContent='Carregando catálogo compartilhado…';
+    const response=await fetch(url,{cache:'no-store'});if(!response.ok)throw new Error('Google Sheets não respondeu.');
+    const rows=parseCsv(await response.text());
+    sharedBases=rows.map(row=>({id:readField(row,'id_base','id'),name:readField(row,'nome_base','base','nome'),appName:readField(row,'nome_aplicativo','app','nome_app')||'FAST MAIA',logo:readField(row,'logo_url','logo'),ordersUrl:readField(row,'url_pedidos_csv','pedidos_csv','url_csv_pedidos'),routesUrl:readField(row,'url_rotas_csv','rotas_csv','url_csv_rotas'),active:!['0','false','nao','não','inativo'].includes(norm(readField(row,'ativa','ativo','active')))})).filter(base=>base.id&&base.name&&base.ordersUrl&&base.active);
+    const select=byId('sharedBaseSelect');if(select){select.innerHTML=sharedBases.length?sharedBases.map(base=>`<option value="${escapeHtml(base.id)}">${escapeHtml(base.name)}</option>`).join(''):'<option value="">Nenhuma base ativa no catálogo</option>';}
+    if(!sharedBases.length){if(byId('catalogStatus'))byId('catalogStatus').textContent='Catálogo carregado, mas nenhuma linha ativa tem id, nome e URL de pedidos.';return;}
+    const selectedId=ACTIVE_BASE_ID!=='local'?ACTIVE_BASE_ID:(select?.value||sharedBases[0].id);
+    if(select&&sharedBases.some(base=>base.id===selectedId))select.value=selectedId;
+    selectedSharedBase=sharedBases.find(base=>base.id===selectedId)||sharedBases[0];
+    if(ACTIVE_BASE_ID==='local'){
+      if(OPERATOR_MODE){openBase(selectedSharedBase.id,true);return;}
+      if(byId('catalogStatus'))byId('catalogStatus').textContent=`Catálogo carregado · ${sharedBases.length} base(s) disponível(is). Escolha uma base para abrir sua administração ou bipagem.`;
+      return;
+    }
+    applyBaseBrand(selectedSharedBase);await syncSelectedBase(false);
+    if(byId('catalogStatus'))byId('catalogStatus').textContent=`Catálogo atualizado · ${sharedBases.length} base(s) disponível(is) · ${selectedSharedBase.name}`;
+    if(byId('operatorLinkStatus'))byId('operatorLinkStatus').textContent='Para a equipe, compartilhe o link “Abrir bipagem” com a base selecionada.';
+    if(showMessage)toast(`Base ${selectedSharedBase.name} carregada.`, 'success');
+  }catch(error){if(byId('catalogStatus'))byId('catalogStatus').textContent=error.message||'Falha ao carregar catálogo. Verifique publicação e CORS.';if(showMessage)toast('Não foi possível carregar o catálogo de bases.','error');}
+}
+async function syncSelectedBase(showMessage=false){
+  if(!selectedSharedBase)return;
+  const base=selectedSharedBase;if(!isGoogleCsvUrl(base.ordersUrl))throw new Error(`A URL de pedidos da base ${base.name} não é um CSV Google HTTPS.`);
+  const response=await fetch(base.ordersUrl,{cache:'no-store'});if(!response.ok)throw new Error(`Falha ao buscar pedidos de ${base.name}.`);
+  const rows=parseCsv(await response.text()),count=updateOrders(rows,true);store.settings.sheetUrl=base.ordersUrl;store.hasUserBase=true;
+  store.routes=[];
+  if(base.routesUrl&&isGoogleCsvUrl(base.routesUrl)){
+    const routeResponse=await fetch(base.routesUrl,{cache:'no-store'});if(routeResponse.ok){const routeRows=parseCsv(await routeResponse.text());store.routes=routeRows.map((row,index)=>({id:readField(row,'id_rota','id')||`shared-${index}`,name:readField(row,'nome_rota','rota','nome'),criterion:readField(row,'criterio','critério')||'neighborhood',values:readField(row,'valores','valor').split(/[;,|]/).map(value=>value.trim()).filter(Boolean),courier:readField(row,'entregador','courier'),capacity:Number(readField(row,'capacidade_volumes','capacidade'))||0,color:/^#[0-9a-f]{6}$/i.test(readField(row,'cor','color'))?readField(row,'cor','color'):'#EC4899'})).filter(route=>route.name&&route.values.length);}
+  }
+  persist();if(showMessage)toast(`Base sincronizada: ${count} pedidos.`, 'success');
+}
+function applyBaseBrand(base){
+  const appName=base.appName||'FAST MAIA';document.title=`${appName} · ${base.name}`;
+  document.querySelectorAll('.brand strong,.mobile-brand strong').forEach(element=>element.textContent=appName);
+  document.querySelectorAll('.brand small').forEach(element=>element.textContent=base.name.toLocaleUpperCase('pt-BR'));
+  if(byId('mobileSubtitle'))byId('mobileSubtitle').textContent=base.name;
+  document.querySelectorAll('.brand-mark').forEach(mark=>{
+    const initial=(appName.trim()[0]||'F').toLocaleUpperCase('pt-BR');mark.textContent=initial;
+    if(base.logo)try{const logo=new URL(base.logo);if(logo.protocol==='https:'){const image=document.createElement('img');image.src=logo.href;image.alt=base.name;mark.textContent='';mark.appendChild(image);}}catch{}
+  });
+}
+function openBase(baseId,operator){
+  const url=new URL(location.href);url.searchParams.set('base',baseId);url.searchParams.set('catalogo',catalogUrl());
+  if(operator)url.searchParams.set('modo','operacao');else url.searchParams.delete('modo');
+  url.pathname=url.pathname.replace(/(?:index|operacao)\.html$/,'')+(operator?'operacao.html':'index.html');location.href=url.href;
+}
+function openSelectedBase(operator){
+  const id=byId('sharedBaseSelect')?.value;if(!id){toast('Carregue o catálogo e escolha uma base.','error');return;}
+  openBase(id,operator);
+}
+function shareOperatorLink(){
+  const id=byId('sharedBaseSelect')?.value;if(!id||!catalogUrl()){toast('Carregue o catálogo e escolha uma base.','error');return;}
+  const url=new URL('operacao.html',location.href);url.searchParams.set('modo','operacao');url.searchParams.set('base',id);url.searchParams.set('catalogo',catalogUrl());
+  navigator.clipboard?.writeText(url.href).then(()=>toast('Link de bipagem copiado.','success')).catch(()=>{if(byId('operatorLinkStatus'))byId('operatorLinkStatus').textContent=url.href;});
+}
 async function syncSheet(manual=false){
   const url=byId('sheetUrl').value.trim()||store.settings.sheetUrl;if(!url){if(manual)toast('Cole a URL CSV publicada do Google Sheets.','error');return;}
   if(syncBusy)return;syncBusy=true;byId('syncStatus').textContent='Sincronizando planilha…';
@@ -364,7 +435,12 @@ function populateControls(){
 }
 function registerServiceWorker(){if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('./sw.js').catch(error=>console.warn('Service Worker indisponível.',error));}
 function boot(){
+  if(OPERATOR_MODE)document.body.classList.add('operator-mode');
+  if(OPERATOR_MODE)document.querySelector('link[rel="manifest"]').href='manifest-operacao.webmanifest';
   populateControls();renderAll();setMode('CHEGADA');setNetworkState();startAutoSync();registerServiceWorker();
+  if(byId('baseCatalogUrl')&&store.settings.catalogUrl)byId('baseCatalogUrl').value=store.settings.catalogUrl;
+  loadBaseCatalog(false);setInterval(()=>{if(catalogUrl())loadBaseCatalog(false);},60000);
+  if(OPERATOR_MODE)showScreen('reader');
   if('speechSynthesis'in window)speechSynthesis.addEventListener?.('voiceschanged',refreshVoiceOptions);
   setTimeout(()=>byId('appSplash')?.classList.add('is-hidden'),650);
 }

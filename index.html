@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#09090B">
   <meta name="description" content="FAST MAIA — triagem last mile por código, rota e voz.">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://viacep.com.br https://docs.google.com https://docs.googleusercontent.com">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://viacep.com.br https://docs.google.com https://docs.googleusercontent.com">
   <title>FAST MAIA · Triagem last mile</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="fast-maia.svg" type="image/svg+xml">
@@ -34,7 +34,7 @@
     <a class="brand" href="#triage" onclick="showScreen('triage');return false" aria-label="FAST MAIA início">
       <span class="brand-mark">F</span><span><strong>FAST MAIA</strong><small>OPERAÇÃO LAST MILE</small></span>
     </a>
-    <div class="side-caption">OPERAÇÃO</div>
+    <div class="side-caption">ADMINISTRAÇÃO</div>
     <nav class="side-nav">
       <button data-screen="triage" class="nav-item active" onclick="showScreen('triage')"><svg class="icon nav-icon"><use href="#i-home"/></svg><span>Visão geral</span></button>
       <button data-screen="reader" class="nav-item" onclick="showScreen('reader')"><svg class="icon nav-icon"><use href="#i-scan"/></svg><span>Leitor e triagem</span></button>
@@ -44,7 +44,8 @@
     </nav>
     <div class="sidebar-bottom">
       <div class="system-state"><i id="networkDot"></i><span id="networkLabel">Modo local</span></div>
-      <button class="nav-item" data-screen="settings" onclick="showScreen('settings')"><svg class="icon nav-icon"><use href="#i-settings"/></svg><span>Ajustes de voz e sistema</span></button>
+      <button class="nav-item" data-screen="settings" onclick="showScreen('settings')"><svg class="icon nav-icon"><use href="#i-settings"/></svg><span>Configurações</span></button>
+      <a class="nav-item operator-link" href="operacao.html"><svg class="icon nav-icon"><use href="#i-scan"/></svg><span>Abrir bipagem</span></a>
       <div class="sidebar-foot">FAST MAIA <span>·</span> TRIAGEM</div>
     </div>
   </aside>
@@ -101,6 +102,7 @@
       <div class="page-heading"><div><div class="eyebrow">FONTE DE PEDIDOS</div><h1>Base de dados</h1><p>Importação local e atualização por planilha publicada.</p></div><span class="status-pill" id="baseCountPill">0 pedidos</span></div>
       <div class="base-grid"><section class="panel"><div class="eyebrow">ARQUIVO LOCAL</div><h2>Importar pedidos</h2><p class="subtle-note">CSV e XLSX são lidos no navegador e armazenados neste aparelho.</p><label class="file-drop" for="baseFile"><span class="file-icon">⇧</span><b>Selecionar CSV ou XLSX</b><small>Use a planilha modelo ou colunas JMS compatíveis.</small><input id="baseFile" type="file" accept=".csv,.xlsx,.xls" onchange="importBaseFile(this)"></label><div class="base-actions"><button class="button secondary" onclick="downloadTemplateCsv()">Baixar modelo CSV</button><button class="button secondary" onclick="downloadExampleXlsx()">Baixar exemplo XLSX</button></div><div class="inline-status" id="fileStatus"></div></section>
       <section class="panel"><div class="eyebrow">GOOGLE SHEETS</div><h2>Atualização automática</h2><p class="subtle-note">Publique a aba como CSV. A base sincroniza enquanto o FAST MAIA estiver aberto e conectado.</p><label class="input-label" for="sheetUrl">URL publicada da planilha</label><input id="sheetUrl" class="text-input" type="url" placeholder="https://docs.google.com/spreadsheets/.../pub?output=csv"><div class="sync-controls"><div><label class="input-label" for="syncEvery">Atualizar a cada</label><select id="syncEvery" class="text-input"><option value="30">30 segundos</option><option value="60">1 minuto</option><option value="300">5 minutos</option><option value="0">Somente manual</option></select></div><button class="button primary" onclick="saveSheetSettings()">Salvar conexão</button></div><button class="button secondary sync-now" onclick="syncSheet(true)">Sincronizar agora</button><div class="inline-status" id="syncStatus">Aguardando configuração.</div></section></div>
+      <section class="panel shared-catalog-panel"><div><div class="eyebrow">CATÁLOGO GLOBAL · LEITURA</div><h2>Selecionar uma base compartilhada</h2><p class="subtle-note">Mantenha o cadastro e as abas publicadas no Google Sheets. Cada base guarda seus pedidos e rotas separadamente neste aparelho.</p></div><div class="base-actions"><button class="button secondary" onclick="downloadSharedModel('catalog')">Baixar modelo de cadastro</button><button class="button secondary" onclick="downloadSharedModel('routes')">Baixar modelo de rotas</button></div><label class="input-label" for="baseCatalogUrl">URL CSV da aba CADASTRO_BASES</label><div class="sync-controls"><input id="baseCatalogUrl" class="text-input" type="url" placeholder="URL CSV publicada do catálogo"><button class="button primary" onclick="saveBaseCatalog()">Carregar catálogo</button></div><div class="shared-base-controls"><div><label class="input-label" for="sharedBaseSelect">Base</label><select id="sharedBaseSelect" class="text-input"><option value="">Cole a URL do catálogo e carregue</option></select></div><button class="button secondary" onclick="openSelectedBase(false)">Abrir administração</button><button class="button primary" onclick="openSelectedBase(true)">Abrir bipagem</button><button class="button secondary" onclick="shareOperatorLink()">Copiar link da bipagem</button></div><div class="inline-status" id="catalogStatus">Sem catálogo configurado.</div><div class="inline-status" id="operatorLinkStatus"></div></section>
       <section class="panel schema-panel"><div><div class="eyebrow">COLUNAS RECONHECIDAS</div><h2>Pedidos last mile</h2><p class="schema-tags"><span>Número de pedido JMS / codigo</span><span>Município de Destino</span><span>CEP destino</span><span>Nome do destinatário</span><span>Conteúdo do pacote</span><span>Rua / Bairro</span><span>Etiqueta</span><span>Fala</span></p></div><div class="schema-note">A rota pode usar bairro, cidade, rua, endereço, destinatário ou CEP. Quando rua/bairro não vierem na planilha, o sistema consulta o CEP na primeira bipagem e guarda o retorno localmente.</div></section>
     </section>
 

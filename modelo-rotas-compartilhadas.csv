@@ -1,0 +1,3 @@
+﻿id_rota,nome_rota,criterio,valores,entregador,capacidade_volumes,cor
+rota-centro,Centro,neighborhood,"Centro; Bela Vista",,250,#EC4899
+rota-santo-andre,Santo André,city,"Santo André",,180,#34D399

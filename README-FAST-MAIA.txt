@@ -7,11 +7,14 @@ ESTRUTURA
 - app-enhancements.css: abertura, transições e avisos de segurança.
 - app.js: base local, importação, câmera, leitura HID, voz, rotas e histórico.
 - manifest.webmanifest: nome, cores, ícones e abertura standalone.
+- manifest-operacao.webmanifest: instalação separada que abre direto na bipagem.
 - sw.js: cache do aplicativo para reabertura offline após a primeira visita.
 - fast-maia.svg e fast-maia-192.png / fast-maia-512.png: ícones para instalação na tela inicial.
 - Modelo-FAST-MAIA.xlsx: planilha de exemplo com quatro pedidos e cabeçalhos last mile.
 - modelo-fast-maia.csv: exemplo CSV equivalente.
 - FAST-MAIA.html: atalho para index.html, mantido para compatibilidade com o arquivo anterior.
+- operacao.html: abre a interface simplificada de bipagem, sem menus administrativos.
+- modelo-registro-bases.csv e modelo-rotas-compartilhadas.csv: modelos para catálogo compartilhado de bases e regras.
 
 TESTE NO PC
 1. Extraia/mantenha todos os arquivos juntos na mesma pasta.
@@ -34,12 +37,22 @@ GOOGLE SHEETS
 3. A sincronização substitui a base local enquanto a página está aberta e tem internet. A publicação precisa permitir leitura do CSV pelo navegador (CORS).
 4. Sem internet, o app continua usando a última base e o cache local. Cada aparelho tem seu próprio armazenamento; a planilha publicada é a forma simples de distribuir atualizações.
 
+CATÁLOGO COM VÁRIAS BASES
+1. Crie um Google Sheets com uma aba `CADASTRO_BASES` usando `modelo-registro-bases.csv` como cabeçalho e exemplo.
+2. Para cada base, publique como CSV uma aba de pedidos e uma aba de rotas. Use os cabeçalhos de `modelo-fast-maia.csv` e `modelo-rotas-compartilhadas.csv`.
+3. Na tela Base de dados do app, cole a URL CSV publicada de `CADASTRO_BASES` e toque em Carregar catálogo.
+4. Escolha a base e abra Administração ou Bipagem. “Copiar link da bipagem” gera o link direto para os operadores.
+5. Altere os pedidos, rotas, nome, logo e URLs na planilha. O app consulta o catálogo e os dados da base novamente a cada minuto enquanto estiver aberto.
+
+Os campos aceitos em `CADASTRO_BASES` são `id_base`, `nome_base`, `nome_aplicativo`, `logo_url`, `url_pedidos_csv`, `url_rotas_csv` e `ativa`. Em rotas, `valores` pode usar ponto e vírgula entre os termos. Cada aparelho mantém cache offline separado por `id_base`.
+
 PUBLICAÇÃO HTTPS GRATUITA — GITHUB PAGES
 1. Crie um repositório no GitHub e envie todos os arquivos/pastas acima para a raiz do repositório.
 2. Abra Settings > Pages. Em Build and deployment, escolha Deploy from a branch, selecione `main` e a pasta `/ (root)`, e salve.
 3. Aguarde o endereço `https://SEU-USUARIO.github.io/NOME-DO-REPOSITORIO/` aparecer na área Pages e abra-o no celular.
 4. No Android/Chrome, abra o menu do navegador e escolha “Instalar app” ou “Adicionar à tela inicial”. No iPhone/Safari, use Compartilhar > Adicionar à Tela de Início.
 5. A primeira abertura HTTPS instala o Service Worker. Depois disso o shell do app abre offline; CEP e Google Sheets precisam de rede para buscar dados novos.
+6. Compartilhe `https://SEU-USUARIO.github.io/NOME-DO-REPOSITORIO/operacao.html` com a equipe para abrir diretamente a interface de bipagem.
 
 LIMITES DE DISPOSITIVO
 - A câmera usa BarcodeDetector nativo e lê QR Code, EAN-13, Code 128 e Code 39 quando o navegador oferece esses formatos. Chrome/Edge atual em HTTPS é a opção recomendada.
@@ -50,3 +63,5 @@ SEGURANÇA E DADOS
 - O app estático não recebe dados em um servidor próprio. Pedidos, rotas, voz e histórico ficam no armazenamento local de cada navegador.
 - ViaCEP recebe o CEP consultado. A planilha CSV publicada pelo Google é uma fonte de leitura; qualquer pessoa com o link pode acessar o conteúdo publicado.
 - Para sincronizar múltiplas bases entre aparelhos com perfis administrativos, use um backend autenticado com permissões por base. Não coloque chave secreta ou senha no JavaScript público; credenciais administrativas precisam ficar no servidor.
+- No modo de Google Sheets publicado, todas as pessoas com o link conseguem ler as abas publicadas. A administração global das bases e regras deve ser feita nas planilhas e a mudança chega aos operadores na próxima sincronização; não use publicação CSV para dados que precisem de controle de acesso.
+- A tela Administração do app organiza e abre bases, mas o catálogo CSV é somente leitura. Quem tiver os links publicados pode ler dados de destinatários, endereços, CEPs e conteúdos. A publicação de dados reais é uma decisão explícita do responsável pela operação.

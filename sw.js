@@ -1,15 +1,19 @@
-const CACHE_NAME='fast-maia-shell-v11';
+const CACHE_NAME='fast-maia-shell-v14';
 const APP_FILES=[
   './index.html',
+  './operacao.html',
   './app.css',
   './app-enhancements.css',
   './app.js',
   './manifest.webmanifest',
+  './manifest-operacao.webmanifest',
   './fast-maia.svg',
   './fast-maia-192.png',
   './fast-maia-512.png',
   './Modelo-FAST-MAIA.xlsx',
-  './modelo-fast-maia.csv'
+  './modelo-fast-maia.csv',
+  './modelo-registro-bases.csv',
+  './modelo-rotas-compartilhadas.csv'
 ];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE_NAME).then(cache=>cache.addAll(APP_FILES)).then(()=>self.skipWaiting()));
