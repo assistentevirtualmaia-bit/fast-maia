@@ -1,0 +1,5 @@
+﻿codigo,nome,etiqueta,fala,Município de Destino,CEP destino,Nome do destinatário,Conteúdo do pacote,Bairro,Rua,Quantidade de volumes
+JMS-1001,Ana Souza,ROTA CENTRO · M02 · N1,"Centro, módulo dois, nível um",São Paulo,01302000,Ana Souza,Acessório eletrônico,Centro,Rua da Consolação,1
+JMS-1002,Bruno Lima,ROTA CENTRO · M02 · N2,"Centro, módulo dois, nível dois",São Paulo,01305000,Bruno Lima,Livro,Centro,Rua Augusta,1
+JMS-1003,Carla Mendes,ROTA SUL · M04 · N1,"Vila Mariana, módulo quatro, nível um",São Paulo,04010000,Carla Mendes,Roupa,Vila Mariana,Rua Domingos de Morais,2
+JMS-1004,Diego Rocha,ROTA ABC · M01 · N3,"Santo André, módulo um, nível três",Santo André,09010000,Diego Rocha,Peça automotiva,Centro,Rua Coronel Oliveira Lima,1

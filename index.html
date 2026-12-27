@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#09090B">
+  <meta name="description" content="FAST MAIA — triagem last mile por código, rota e voz.">
+  <title>FAST MAIA · Triagem last mile</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/fast-maia.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10M8 9v6m4-6v6m4-6v6"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H12a3 3 0 0 0 3-3V9a3 3 0 0 1 3-3"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1 1.3 1-1.3 2.3-1.6-.6a8 8 0 0 1-1.6.9l-.3 1.7h-2.7l-.3-1.7a8 8 0 0 1-1.6-.9l-1.6.6-1.3-2.3 1.3-1a8 8 0 0 1 0-1.9l-1.3-1 1.3-2.3 1.6.6a8 8 0 0 1 1.6-.9l.3-1.7h2.7l.3 1.7a8 8 0 0 1 1.6.9l1.6-.6 1.3 2.3-1.3 1a8 8 0 0 1-.1 1.9Z" transform="translate(-1 -1)"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4zM17 9a5 5 0 0 1 0 6m2-9a9 9 0 0 1 0 12"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4"/></symbol>
+  </svg>
+  <aside class="sidebar" aria-label="Menu principal">
+    <a class="brand" href="#triage" onclick="showScreen('triage');return false" aria-label="FAST MAIA início">
+      <span class="brand-mark">F</span><span><strong>FAST MAIA</strong><small>OPERAÇÃO LAST MILE</small></span>
+    </a>
+    <div class="side-caption">OPERAÇÃO</div>
+    <nav class="side-nav">
+      <button data-screen="triage" class="nav-item active" onclick="showScreen('triage')"><svg class="icon nav-icon"><use href="#i-home"/></svg><span>Visão geral</span></button>
+      <button data-screen="reader" class="nav-item" onclick="showScreen('reader')"><svg class="icon nav-icon"><use href="#i-scan"/></svg><span>Leitor e triagem</span></button>
+      <button data-screen="routes" class="nav-item" onclick="showScreen('routes')"><svg class="icon nav-icon"><use href="#i-route"/></svg><span>Rotas e carga</span></button>
+      <button data-screen="base" class="nav-item" onclick="showScreen('base')"><svg class="icon nav-icon"><use href="#i-database"/></svg><span>Base de pedidos</span></button>
+      <button data-screen="history" class="nav-item" onclick="showScreen('history')"><svg class="icon nav-icon"><use href="#i-clock"/></svg><span>Histórico</span></button>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="system-state"><i id="networkDot"></i><span id="networkLabel">Modo local</span></div>
+      <button class="nav-item" data-screen="settings" onclick="showScreen('settings')"><svg class="icon nav-icon"><use href="#i-settings"/></svg><span>Ajustes de voz e sistema</span></button>
+      <div class="sidebar-foot">FAST MAIA <span>·</span> TRIAGEM</div>
+    </div>
+  </aside>
+
+  <main class="app-main">
+    <header class="topbar">
+      <div class="mobile-brand"><span class="brand-mark">F</span><span><strong>FAST MAIA</strong><small id="mobileSubtitle">Triagem last mile</small></span></div>
+      <div class="top-status"><span class="status-pill"><i id="baseDot"></i><span id="baseStatus">Base não carregada</span></span><button class="icon-button audio-unlock" id="audioUnlock" onclick="unlockAudio()" title="Ativar voz e som"><svg class="icon"><use href="#i-volume"/></svg><span>Ativar áudio</span></button><button class="icon-button settings-shortcut" onclick="showScreen('settings')" aria-label="Ajustes"><svg class="icon"><use href="#i-settings"/></svg></button></div>
+    </header>
+
+    <section class="screen active" id="screen-triage">
+      <div class="page-heading"><div><div class="eyebrow">OPERAÇÃO</div><h1>Visão geral</h1><p>Resumo da triagem e ocupação das rotas.</p></div><button class="button primary" onclick="showScreen('reader')"><span>▦</span> Iniciar bipagem</button></div>
+      <div class="metric-grid">
+        <article class="metric-card"><span class="metric-label">PEDIDOS NA BASE</span><strong id="metricOrders">0</strong><small>Última base disponível neste aparelho</small></article>
+        <article class="metric-card"><span class="metric-label">CHEGADAS NA SESSÃO</span><strong id="metricArrivals">0</strong><small>Eventos registrados hoje</small></article>
+        <article class="metric-card"><span class="metric-label">SAÍDAS NA SESSÃO</span><strong id="metricDepartures">0</strong><small>Eventos registrados hoje</small></article>
+        <article class="metric-card accent-metric"><span class="metric-label">ROTAS CONFIGURADAS</span><strong id="metricRoutes">0</strong><small>Grupos e limites operacionais</small></article>
+      </div>
+      <div class="section-heading"><div><h2>Ocupação por rota</h2><p>Volumes comparados com a capacidade configurada.</p></div><button class="button secondary compact" onclick="showScreen('routes')">Abrir visão de carga <span>→</span></button></div>
+      <div id="overviewRoutes" class="overview-routes"><div class="empty-state">Importe uma base e configure suas rotas para ver a distribuição.</div></div>
+      <div class="quick-actions"><button class="quick-card" onclick="showScreen('reader')"><span class="quick-icon">▦</span><span><b>Ler pacote</b><small>Abrir câmera ou leitor físico</small></span><strong>→</strong></button><button class="quick-card" onclick="showScreen('base')"><span class="quick-icon">▤</span><span><b>Atualizar base</b><small>Importar CSV/XLSX ou conectar Google Sheets</small></span><strong>→</strong></button></div>
+    </section>
+
+    <section class="screen" id="screen-reader">
+      <div class="page-heading reader-heading"><div><div class="eyebrow">LEITOR DE CÓDIGO</div><h1>Triagem</h1><p>O código bipado busca o pedido JMS e apresenta o grupo de destino.</p></div><div class="operation-toggle" role="group" aria-label="Etapa da operação"><button id="arrivalMode" class="selected" onclick="setMode('CHEGADA')">↓ Chegada</button><button id="departureMode" onclick="setMode('SAÍDA')">↑ Saída</button></div></div>
+      <article class="result-hero waiting" id="resultCard" aria-live="polite">
+        <div class="result-copy"><div class="result-kicker"><span class="result-state-dot"></span><span id="resultStatus">AGUARDANDO LEITURA</span><span class="result-code" id="resultCode"></span></div><h2 id="resultLabel">Bipe um pacote</h2><p id="resultSpeechPreview">O destino será anunciado em português.</p></div>
+        <div class="result-route"><span>GRUPO DE TRIAGEM</span><strong id="resultRoute">—</strong><small id="resultCourier">Aguardando código JMS</small></div>
+      </article>
+      <div class="reader-layout">
+        <section class="panel reader-panel">
+          <div class="panel-heading"><div><div class="eyebrow">ENTRADA</div><h2>Leitura do pacote</h2></div><span class="reader-ready"><i></i> Pronto para bipar</span></div>
+          <div class="reader-actions"><button id="cameraButton" class="button camera-button" onclick="toggleCamera()"><span class="camera-glyph">▣</span><span id="cameraButtonText">Ativar câmera</span></button><button class="button secondary" id="focusScanner" onclick="focusScanner()"><span>⌁</span> Focar leitor físico</button></div>
+          <div class="camera-panel hidden" id="cameraPanel"><video id="cameraVideo" playsinline muted></video><div class="camera-overlay"><span class="camera-frame"></span><span>Aponte para o QR Code ou código de barras</span></div></div>
+          <label class="input-label" for="scanInput">Número JMS / código do pacote</label>
+          <div class="scan-entry"><input id="scanInput" type="text" class="text-input scan-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Bipe ou digite o código JMS"><button class="button primary scan-submit" onclick="manualScan()">Buscar</button></div>
+          <div class="reader-hint"><span class="hint-icon">i</span><span>Leitor USB/Bluetooth: configure o modo teclado com Enter ou Tab ao final. O sistema mantém o campo pronto após cada leitura.</span></div>
+          <div class="reader-footer"><span id="readerModeLabel">Leitura contínua habilitada</span><span class="keyboard-chip">HID · USB · BLUETOOTH</span></div>
+        </section>
+        <section class="panel session-panel"><div class="panel-heading"><div><div class="eyebrow">SESSÃO ATUAL</div><h2>Últimas leituras</h2></div><button class="text-button" onclick="showScreen('history')">Ver histórico →</button></div><div class="session-totals"><div><small>CHEGADA</small><b id="sessionArrivals">0</b></div><div><small>SAÍDA</small><b id="sessionDepartures">0</b></div><div><small>FALHAS</small><b id="sessionUnknown">0</b></div></div><div id="sessionList" class="session-list"><div class="empty-state small-empty">Nenhuma leitura nesta sessão.</div></div></section>
+      </div>
+    </section>
+
+    <section class="screen" id="screen-routes">
+      <div class="page-heading"><div><div class="eyebrow">DISTRIBUIÇÃO OPERACIONAL</div><h1>Rotas e carga</h1><p>Compare bairros, endereços e entregadores antes da saída.</p></div><button class="button primary" onclick="openRouteForm()">＋ Nova rota</button></div>
+      <div class="route-tabs"><button class="active" data-route-tab="load" onclick="showRouteTab('load')">Visão de carga</button><button data-route-tab="location" onclick="showRouteTab('location')">Bairro / rua</button><button data-route-tab="rules" onclick="showRouteTab('rules')">Regras de rota</button><button data-route-tab="customers" onclick="showRouteTab('customers')">Clientes</button></div>
+      <div id="routeTabLoad" class="route-view"><section class="panel"><div class="load-toolbar"><div><label class="input-label" for="groupBy">Agrupar carga por</label><select id="groupBy" class="text-input" onchange="renderLoadBoard()"><option value="route">Rota</option><option value="address">Endereço</option><option value="neighborhood">Bairro</option><option value="courier">Entregador</option></select></div><div class="board-kpis"><div><span>Pedidos</span><b id="loadOrders">0</b></div><div><span>Volumes</span><b id="loadVolumes">0</b></div><div><span>Grupos</span><b id="loadGroups">0</b></div></div></div><p class="subtle-note" id="loadNote">A ocupação usa a capacidade de volumes informada em cada rota.</p></section><div id="loadBoard" class="load-grid"><div class="empty-state">Importe uma base para visualizar a carga.</div></div></div>
+      <div id="routeTabLocation" class="route-view hidden"><section class="panel"><div class="load-toolbar"><div><label class="input-label" for="locationBy">Visualização exclusiva</label><select id="locationBy" class="text-input" onchange="renderLocationBoard()"><option value="neighborhood">Somente por bairro</option><option value="street">Somente por rua</option></select></div><div class="board-kpis two-kpis"><div><span>Grupos de localidade</span><b id="locationGroups">0</b></div><div><span>Pedidos analisados</span><b id="locationOrders">0</b></div></div></div><p class="subtle-note">Cada cartão representa um único bairro ou uma única rua. Abra o grupo para ver os pedidos.</p></section><div id="locationBoard" class="load-grid"><div class="empty-state">Importe uma base para visualizar bairros e ruas.</div></div></div>
+      <div id="routeTabRules" class="route-view hidden"><section class="panel route-form-panel" id="routeFormPanel"><div class="panel-heading"><div><div class="eyebrow">REGRA DE DISTRIBUIÇÃO</div><h2 id="routeFormTitle">Criar rota</h2></div><button class="icon-button" onclick="closeRouteForm()" aria-label="Fechar formulário">×</button></div><div class="route-form"><input type="hidden" id="routeId"><div><label class="input-label" for="routeName">Nome da rota</label><input id="routeName" class="text-input" placeholder="Ex.: Rota Norte"></div><div><label class="input-label" for="routeCriterion">Critério</label><select id="routeCriterion" class="text-input"><option value="neighborhood">Bairro</option><option value="city">Município</option><option value="cep">Prefixo de CEP</option><option value="street">Rua / logradouro</option><option value="customer">Destinatário</option><option value="address">Endereço completo</option></select></div><div class="form-span"><label class="input-label" for="routeValues">Valores da regra, separados por vírgula</label><input id="routeValues" class="text-input" placeholder="Centro, Vila Nova, Jardim Europa"></div><div><label class="input-label" for="routeCourierInput">Entregador responsável</label><input id="routeCourierInput" class="text-input" placeholder="Opcional"></div><div><label class="input-label" for="routeCapacityInput">Capacidade em volumes</label><input id="routeCapacityInput" class="text-input" type="number" min="1" placeholder="Opcional"></div><div><label class="input-label" for="routeColorInput">Cor de separação</label><input id="routeColorInput" class="color-input" type="color" value="#EC4899"></div><button class="button primary form-submit" onclick="saveRoute()">Salvar rota</button></div><p class="subtle-note">A primeira regra correspondente tem prioridade. Reordene regras para priorizar critérios mais específicos.</p></section><div id="routeRulesList" class="route-rules-list"></div></div>
+      <div id="routeTabCustomers" class="route-view hidden"><section class="panel"><div class="eyebrow">ENTREGAS CONSOLIDADAS</div><h2>Mesmo destinatário e endereço</h2><p class="subtle-note">Pedidos com nome e endereço/CEP coincidentes, agrupados para facilitar a preparação.</p></section><div id="customerGroups" class="load-grid"></div></div>
+    </section>
+
+    <section class="screen" id="screen-base">
+      <div class="page-heading"><div><div class="eyebrow">FONTE DE PEDIDOS</div><h1>Base de dados</h1><p>Importação local e atualização por planilha publicada.</p></div><span class="status-pill" id="baseCountPill">0 pedidos</span></div>
+      <div class="base-grid"><section class="panel"><div class="eyebrow">ARQUIVO LOCAL</div><h2>Importar pedidos</h2><p class="subtle-note">CSV e XLSX são lidos no navegador e armazenados neste aparelho.</p><label class="file-drop" for="baseFile"><span class="file-icon">⇧</span><b>Selecionar CSV ou XLSX</b><small>Use a planilha modelo ou colunas JMS compatíveis.</small><input id="baseFile" type="file" accept=".csv,.xlsx,.xls" onchange="importBaseFile(this)"></label><div class="base-actions"><button class="button secondary" onclick="downloadTemplateCsv()">Baixar modelo CSV</button><button class="button secondary" onclick="downloadExampleXlsx()">Baixar exemplo XLSX</button></div><div class="inline-status" id="fileStatus"></div></section>
+      <section class="panel"><div class="eyebrow">GOOGLE SHEETS</div><h2>Atualização automática</h2><p class="subtle-note">Publique a aba como CSV. A base sincroniza enquanto o FAST MAIA estiver aberto e conectado.</p><label class="input-label" for="sheetUrl">URL publicada da planilha</label><input id="sheetUrl" class="text-input" type="url" placeholder="https://docs.google.com/spreadsheets/.../pub?output=csv"><div class="sync-controls"><div><label class="input-label" for="syncEvery">Atualizar a cada</label><select id="syncEvery" class="text-input"><option value="30">30 segundos</option><option value="60">1 minuto</option><option value="300">5 minutos</option><option value="0">Somente manual</option></select></div><button class="button primary" onclick="saveSheetSettings()">Salvar conexão</button></div><button class="button secondary sync-now" onclick="syncSheet(true)">Sincronizar agora</button><div class="inline-status" id="syncStatus">Aguardando configuração.</div></section></div>
+      <section class="panel schema-panel"><div><div class="eyebrow">COLUNAS RECONHECIDAS</div><h2>Pedidos last mile</h2><p class="schema-tags"><span>Número de pedido JMS / codigo</span><span>Município de Destino</span><span>CEP destino</span><span>Nome do destinatário</span><span>Conteúdo do pacote</span><span>Rua / Bairro</span><span>Etiqueta</span><span>Fala</span></p></div><div class="schema-note">A rota pode usar bairro, cidade, rua, endereço, destinatário ou CEP. Quando rua/bairro não vierem na planilha, o sistema consulta o CEP na primeira bipagem e guarda o retorno localmente.</div></section>
+    </section>
+
+    <section class="screen" id="screen-history">
+      <div class="page-heading"><div><div class="eyebrow">REGISTRO DE OPERAÇÃO</div><h1>Histórico da sessão</h1><p>Chegadas, saídas e códigos sem correspondência.</p></div><button class="button primary" onclick="exportHistoryCsv()">⇩ Exportar CSV</button></div>
+      <section class="panel history-panel"><div class="history-toolbar"><div class="filter-tabs"><button class="active" data-filter="all" onclick="setHistoryFilter('all')">Todos</button><button data-filter="CHEGADA" onclick="setHistoryFilter('CHEGADA')">Chegada</button><button data-filter="SAÍDA" onclick="setHistoryFilter('SAÍDA')">Saída</button><button data-filter="unknown" onclick="setHistoryFilter('unknown')">Não encontrados</button></div><span class="history-count" id="historyCount">0 eventos</span></div><div class="history-table-head"><span>HORÁRIO</span><span>ETAPA / STATUS</span><span>CÓDIGO JMS</span><span>DESTINATÁRIO / ITEM</span><span>DESTINO / ROTA</span></div><div id="historyList" class="history-list"><div class="empty-state">Nenhuma bipagem registrada nesta sessão.</div></div></section>
+    </section>
+
+    <section class="screen" id="screen-settings">
+      <div class="page-heading"><div><div class="eyebrow">PREFERÊNCIAS</div><h1>Ajustes</h1><p>Voz, retorno sonoro, leitor e sistema.</p></div></div>
+      <div class="settings-grid"><section class="panel"><div class="eyebrow">VOZ E SONS</div><h2>Retorno da bipagem</h2><button class="button primary unlock-wide" onclick="unlockAudio()">◖ Desbloquear áudio neste aparelho</button><div class="setting-field"><label class="input-label" for="feedbackMode">Pedido encontrado</label><select id="feedbackMode" class="text-input"><option value="voice">Falar o destino</option><option value="beep">Somente bipe</option><option value="silent">Silencioso</option></select></div><div class="setting-field"><label class="input-label" for="speakField">O que a voz anuncia</label><select id="speakField" class="text-input"><option value="label">Texto de fala da planilha</option><option value="neighborhood">Bairro</option><option value="street">Rua</option><option value="customer">Nome do destinatário</option><option value="route">Nome da rota</option></select></div><div class="setting-field"><label class="input-label" for="voiceSelect">Voz pt-BR instalada</label><select id="voiceSelect" class="text-input"><option value="">Padrão do aparelho</option></select><small class="field-note">As vozes disponíveis dependem do navegador e do sistema operacional.</small></div><div class="setting-field"><label class="input-label" for="voiceRate">Velocidade <b id="voiceRateValue">1.0×</b></label><input id="voiceRate" class="range-input" type="range" min="0.9" max="1.3" step="0.05" value="1" oninput="updateRateLabel()"></div><div class="setting-field"><label class="input-label" for="errorSound">Código não encontrado</label><select id="errorSound" class="text-input"><option value="low">Tom grave + alerta vermelho</option><option value="silent">Sem som + alerta vermelho</option></select></div><button class="button secondary" onclick="previewFeedback()">▶ Testar retorno</button><button class="button primary save-settings" onclick="saveSettings()">Salvar ajustes</button></section>
+      <section class="panel"><div class="eyebrow">LEITOR E SISTEMA</div><h2>Preferências operacionais</h2><div class="setting-field"><label class="input-label" for="defaultGroup">Agrupamento padrão sem regra</label><select id="defaultGroup" class="text-input"><option value="city">Município</option><option value="neighborhood">Bairro</option><option value="street">Rua</option><option value="customer">Destinatário</option><option value="address">Endereço</option></select></div><div class="setting-field"><label class="check-line"><input id="repeatGuard" type="checkbox" checked> Ignorar a mesma etiqueta por 2 segundos</label></div><div class="setting-field"><b>Leitor USB/Bluetooth (HID)</b><p class="field-note">Emparelhe o leitor nas configurações do aparelho e selecione o modo teclado. Configure Enter ou Tab após o código. O FAST MAIA refoca o campo após cada leitura. O pareamento Bluetooth é feito pelo sistema do celular/PC.</p></div><div class="setting-field"><b>Armazenamento offline</b><p class="field-note" id="storageInfo">A base e o histórico ficam salvos neste navegador.</p></div><div class="setting-field"><b>Câmera</b><p class="field-note">Usa BarcodeDetector nativo para QR Code, EAN-13, Code 128 e Code 39 quando suportados. A câmera traseira exige HTTPS e permissão do navegador.</p></div></section></div>
+    </section>
+
+    <footer class="app-footer"><span>FAST MAIA</span><span id="footerSync">Dados locais disponíveis</span></footer>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Navegação móvel">
+    <button class="active" data-screen="triage" onclick="showScreen('triage')"><svg class="icon"><use href="#i-home"/></svg><small>Triagem</small></button>
+    <button data-screen="reader" onclick="showScreen('reader')"><svg class="icon"><use href="#i-scan"/></svg><small>Leitor</small></button>
+    <button data-screen="base" onclick="showScreen('base')"><svg class="icon"><use href="#i-database"/></svg><small>Base</small></button>
+    <button data-screen="history" onclick="showScreen('history')"><svg class="icon"><use href="#i-clock"/></svg><small>Histórico</small></button>
+  </nav>
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,46 @@
+FAST MAIA — triagem de carga last mile
+=====================================
+
+ESTRUTURA
+- index.html: entrada do PWA e marcação das telas.
+- app.css: tema responsivo preto/rosa e componentes de operação.
+- app.js: base local, importação, câmera, leitura HID, voz, rotas e histórico.
+- manifest.webmanifest: nome, cores, ícones e abertura standalone.
+- sw.js: cache do aplicativo para reabertura offline após a primeira visita.
+- fast-maia.svg e fast-maia-192.png / fast-maia-512.png: ícones para instalação na tela inicial.
+- Modelo-FAST-MAIA.xlsx: planilha de exemplo com quatro pedidos e cabeçalhos last mile.
+- modelo-fast-maia.csv: exemplo CSV equivalente.
+- FAST-MAIA.html: atalho para index.html, mantido para compatibilidade com o arquivo anterior.
+
+TESTE NO PC
+1. Extraia/mantenha todos os arquivos juntos na mesma pasta.
+2. Para importação, o arquivo index.html pode ser aberto diretamente. O leitor HID, a digitação, a base local, a voz e a importação CSV/XLSX funcionam no navegador.
+3. Para testar a câmera localmente, abra um terminal na pasta e execute `python -m http.server 8000`. Visite `http://localhost:8000`. Localhost é uma origem segura para a câmera.
+4. Em Leitor e triagem, escolha Chegada ou Saída, toque em “Focar leitor físico” e use um scanner configurado em modo HID/teclado com Enter ou Tab como sufixo. Também é possível digitar o código e tocar em Buscar.
+5. Toque em “Ativar áudio” uma vez no aparelho para autorizar voz e som. Em Ajustes, escolha o retorno, a informação falada, voz pt-BR e velocidade.
+6. A tela Base inicia com quatro pedidos de demonstração. Importar um CSV ou XLSX substitui a base atual pelo conteúdo do arquivo. Histórico exporta as bipagens para CSV.
+
+PLANILHA E CAMPOS
+- Coluna principal do código: `Número de pedido JMS` ou `codigo`.
+- O sistema também reconhece nome, etiqueta, fala, Município de Destino, CEP destino, Nome do destinatário, Conteúdo do pacote, Bairro, Rua/Logradouro, Quantidade de volumes e Entregador.
+- `etiqueta` é o texto visual (ex.: `ROTA CENTRO · M02 · N1`). `fala` é separado e pode ser mais natural (ex.: `Centro, módulo dois, nível um`).
+- Se rua/bairro estiverem ausentes e houver CEP, o ViaCEP é consultado na primeira bipagem. O resultado é armazenado localmente e reutilizado.
+- Rotas são regras nomeadas por bairro, cidade, CEP, rua, destinatário ou endereço. Cada rota pode definir cor, entregador e capacidade em volumes. A primeira regra correspondente vence.
+
+GOOGLE SHEETS
+1. No Google Sheets, use Arquivo > Compartilhar > Publicar na Web e publique a aba como CSV.
+2. Cole a URL publicada em Base de pedidos, selecione a frequência e salve a conexão.
+3. A sincronização substitui a base local enquanto a página está aberta e tem internet. A publicação precisa permitir leitura do CSV pelo navegador (CORS).
+4. Sem internet, o app continua usando a última base e o cache local. Cada aparelho tem seu próprio armazenamento; a planilha publicada é a forma simples de distribuir atualizações.
+
+PUBLICAÇÃO HTTPS GRATUITA — GITHUB PAGES
+1. Crie um repositório no GitHub e envie todos os arquivos/pastas acima para a raiz do repositório.
+2. Abra Settings > Pages. Em Build and deployment, escolha Deploy from a branch, selecione `main` e a pasta `/ (root)`, e salve.
+3. Aguarde o endereço `https://SEU-USUARIO.github.io/NOME-DO-REPOSITORIO/` aparecer na área Pages e abra-o no celular.
+4. No Android/Chrome, abra o menu do navegador e escolha “Instalar app” ou “Adicionar à tela inicial”. No iPhone/Safari, use Compartilhar > Adicionar à Tela de Início.
+5. A primeira abertura HTTPS instala o Service Worker. Depois disso o shell do app abre offline; CEP e Google Sheets precisam de rede para buscar dados novos.
+
+LIMITES DE DISPOSITIVO
+- A câmera usa BarcodeDetector nativo e lê QR Code, EAN-13, Code 128 e Code 39 quando o navegador oferece esses formatos. Chrome/Edge atual em HTTPS é a opção recomendada.
+- Leitores Bluetooth são emparelhados nas configurações do próprio aparelho; o navegador recebe os códigos como teclado HID. O app não faz pareamento Bluetooth direto.
+- A fala usa as vozes pt-BR instaladas no aparelho. A disponibilidade e naturalidade variam entre navegadores e sistemas.
