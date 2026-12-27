@@ -1,2 +1,2 @@
-﻿id_base,nome_base,nome_aplicativo,logo_url,url_pedidos_csv,url_rotas_csv,ativa
-base-centro,Base Centro,FAST MAIA - Centro,,COLE_AQUI_URL_CSV_PEDIDOS,COLE_AQUI_URL_CSV_ROTAS,1
+﻿id_base,nome_base,nome_aplicativo,logo_url,url_pedidos_csv,url_rotas_csv,ativa,modo_retorno,informacao_falada,voz_ptbr,velocidade,retorno_nao_encontrado,agrupamento_padrao
+base-centro,Base Centro,FAST MAIA - Centro,,COLE_AQUI_URL_CSV_PEDIDOS,COLE_AQUI_URL_CSV_ROTAS,1,voice,label,,1,low,city

@@ -1,7 +1,8 @@
 /* FAST MAIA — triagem last mile, execução local/offline e interface web. */
 'use strict';
 
-const ACTIVE_BASE_ID = new URLSearchParams(location.search).get('base') || 'local';
+const INITIAL_PARAMS = new URLSearchParams(location.search);
+const ACTIVE_BASE_ID = INITIAL_PARAMS.get('base') || (INITIAL_PARAMS.get('modo')==='operacao'?localGet('fastmaia-operator-base'):'') || 'local';
 const STORE_KEY = ACTIVE_BASE_ID === 'local' ? 'fastmaia-pwa-v1' : `fastmaia-pwa-v1:${encodeURIComponent(ACTIVE_BASE_ID)}`;
 const LEGACY_KEY = 'fastmaia-v1';
 const OPERATOR_MODE = new URLSearchParams(location.search).get('modo') === 'operacao';
@@ -52,7 +53,9 @@ function persist(){
   renderAll();
 }
 function byId(id){return document.getElementById(id)}
+function localGet(key){try{return localStorage.getItem(key)||''}catch{return '';}}
 function showScreen(name){
+  if(OPERATOR_MODE&&name!=='reader')return;
   document.querySelectorAll('.screen').forEach(el=>el.classList.toggle('active',el.id===`screen-${name}`));
   document.querySelectorAll('[data-screen]').forEach(el=>el.classList.toggle('active',el.dataset.screen===name));
   const title={triage:'Triagem last mile',reader:'Câmera e leitor',routes:'Rotas e carga',base:'Base de pedidos',history:'Histórico da sessão',settings:'Administração'}[name]||'FAST MAIA';
@@ -194,7 +197,7 @@ function renderOverview(){
   byId('metricOrders').textContent=Object.keys(store.orders).length;byId('metricArrivals').textContent=arrivals;byId('metricDepartures').textContent=departures;byId('metricRoutes').textContent=store.routes.length;
   const groups=groupOrders('route').slice(0,4);byId('overviewRoutes').innerHTML=groups.length?groups.map(({label,orders,route})=>{
     const volumes=orders.reduce((n,o)=>n+volumeCount(o),0),cap=Number(route?.capacity)||0,pct=cap?Math.round(volumes/cap*100):Math.round(orders.length/Math.max(1,Object.keys(store.orders).length)*100),bar=Math.min(pct,100),color=route?.color||colorFor(label),status=cap?(pct>100?'Acima do limite':pct===100?'Capacidade completa':pct>=80?'Próximo do limite':'Dentro da capacidade'):`${pct}% da base`;
-    return `<article class="overview-route" style="border-left-color:${safeAttr(color)}"><div class="overview-route-top"><div><strong>${escapeHtml(label)}</strong><small>${orders.length} pedidos · ${volumes} volumes${route?.courier?' · '+escapeHtml(route.courier):''}</small></div><span class="overview-percent">${cap?`${pct}%`:`${orders.length}`}</span></div><div class="meter"><i class="${pct>100?'over':pct>=80&&cap?'warning':''}" style="width:${bar}%;background:${pct>100?'var(--red)':pct>=80&&cap?'var(--amber)':safeAttr(color)}"></i></div><small>${status}</small></article>`;
+    return `<article class="overview-route" style="border-left-color:${safeColor(color)}"><div class="overview-route-top"><div><strong>${escapeHtml(label)}</strong><small>${orders.length} pedidos · ${volumes} volumes${route?.courier?' · '+escapeHtml(route.courier):''}</small></div><span class="overview-percent">${cap?`${pct}%`:`${orders.length}`}</span></div><div class="meter"><i class="${pct>100?'over':pct>=80&&cap?'warning':''}" style="width:${bar}%;background:${pct>100?'var(--red)':pct>=80&&cap?'var(--amber)':safeColor(color)}"></i></div><small>${status}</small></article>`;
   }).join(''):'<div class="empty-state">Nenhum pedido carregado.</div>';
 }
 function renderResult(order,code,ok,route,duplicate=false){
@@ -289,7 +292,7 @@ function renderLocationBoard(){
 function renderLoadCard(group,total,showCapacity){
   const count=group.orders.length,volumes=group.orders.reduce((sum,o)=>sum+volumeCount(o),0),capacity=showCapacity?Number(group.route?.capacity)||0:0,percent=capacity?Math.round(volumes/capacity*100):Math.round(count/Math.max(1,total)*100),bar=Math.min(100,percent),color=group.route?.color||colorFor(group.label),status=capacity?(percent>100?'Acima do limite':percent===100?'Capacidade completa':percent>=80?'Próximo do limite':'Dentro da capacidade'):`${percent}% da base`;
   const items=group.orders.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR'));
-  return `<article class="load-card" style="border-left-color:${safeAttr(color)}"><div class="load-head"><strong><i class="load-dot" style="background:${safeAttr(color)}"></i>${escapeHtml(group.label)}</strong><div class="load-count"><b>${count}</b><small>pedidos · ${volumes} vol.</small></div></div><div class="meter"><i class="${percent>100?'over':percent>=80&&capacity?'warning':''}" style="width:${bar}%;${capacity?'background:var(--pink)':''}"></i></div><div class="load-meta"><span>${capacity?`${volumes} de ${capacity} volumes`:status}</span><strong>${capacity?`${percent}%`:status}</strong></div>${capacity?`<div class="load-meta"><span>${status}</span><span>Capacidade ${capacity}</span></div>`:''}<details><summary>Ver pacotes (${count})</summary><div class="load-items">${items.map(o=>`<div class="load-order"><b>${escapeHtml(o.id)}</b> · ${escapeHtml(o.name||'Destinatário não informado')}<br><small>${escapeHtml(o.address||[o.street,o.neighborhood,o.city,o.cep].filter(Boolean).join(', ')||'Endereço não informado')}</small></div>`).join('')}</div></details></article>`;
+  return `<article class="load-card" style="border-left-color:${safeColor(color)}"><div class="load-head"><strong><i class="load-dot" style="background:${safeColor(color)}"></i>${escapeHtml(group.label)}</strong><div class="load-count"><b>${count}</b><small>pedidos · ${volumes} vol.</small></div></div><div class="meter"><i class="${percent>100?'over':percent>=80&&capacity?'warning':''}" style="width:${bar}%;${capacity?'background:var(--pink)':''}"></i></div><div class="load-meta"><span>${capacity?`${volumes} de ${capacity} volumes`:status}</span><strong>${capacity?`${percent}%`:status}</strong></div>${capacity?`<div class="load-meta"><span>${status}</span><span>Capacidade ${capacity}</span></div>`:''}<details><summary>Ver pacotes (${count})</summary><div class="load-items">${items.map(o=>`<div class="load-order"><b>${escapeHtml(o.id)}</b> · ${escapeHtml(o.name||'Destinatário não informado')}<br><small>${escapeHtml(o.address||[o.street,o.neighborhood,o.city,o.cep].filter(Boolean).join(', ')||'Endereço não informado')}</small></div>`).join('')}</div></details></article>`;
 }
 function showRouteTab(tab){
   const ids={load:'routeTabLoad',location:'routeTabLocation',rules:'routeTabRules',customers:'routeTabCustomers'};
@@ -308,7 +311,7 @@ function saveRoute(){
 }
 function renderRouteRules(){
   const labels={city:'Município',neighborhood:'Bairro',cep:'Prefixo de CEP',street:'Rua',customer:'Destinatário',address:'Endereço'};
-  byId('routeRulesList').innerHTML=store.routes.length?store.routes.map((route,index)=>{const count=Object.values(store.orders).filter(order=>matchRoute(order)?.id===route.id).length;return `<article class="rule-card" style="border-left-color:${safeAttr(route.color)}"><div><strong><i class="load-dot" style="background:${safeAttr(route.color)}"></i>${escapeHtml(route.name)}</strong><small>${labels[route.criterion]||route.criterion}: ${escapeHtml((route.values||[]).join(', '))} · ${count} pedidos${route.capacity?` · limite ${route.capacity} volumes`:''}${route.courier?` · entregador ${escapeHtml(route.courier)}`:''}</small></div><div class="rule-actions"><button onclick="moveRoute(${index},-1)" aria-label="Mover para cima">↑</button><button onclick="moveRoute(${index},1)" aria-label="Mover para baixo">↓</button><button onclick="editRoute(${index})" aria-label="Editar rota">Editar</button><button class="delete-rule" onclick="deleteRoute('${safeAttr(route.id)}')" aria-label="Excluir rota">Excluir</button></div></article>`;}).join(''):'<div class="empty-state">Nenhuma rota configurada. Crie regras por bairro, cidade, rua, cliente ou CEP.</div>';
+  byId('routeRulesList').innerHTML=store.routes.length?store.routes.map((route,index)=>{const count=Object.values(store.orders).filter(order=>matchRoute(order)?.id===route.id).length;return `<article class="rule-card" style="border-left-color:${safeColor(route.color)}"><div><strong><i class="load-dot" style="background:${safeColor(route.color)}"></i>${escapeHtml(route.name)}</strong><small>${escapeHtml(labels[route.criterion]||route.criterion)}: ${escapeHtml((route.values||[]).join(', '))} · ${count} pedidos${route.capacity?` · limite ${route.capacity} volumes`:''}${route.courier?` · entregador ${escapeHtml(route.courier)}`:''}</small></div><div class="rule-actions"><button onclick="moveRoute(${index},-1)" aria-label="Mover para cima">↑</button><button onclick="moveRoute(${index},1)" aria-label="Mover para baixo">↓</button><button onclick="editRoute(${index})" aria-label="Editar rota">Editar</button><button class="delete-rule" onclick="deleteRoute('${safeAttr(route.id)}')" aria-label="Excluir rota">Excluir</button></div></article>`;}).join(''):'<div class="empty-state">Nenhuma rota configurada. Crie regras por bairro, cidade, rua, cliente ou CEP.</div>';
 }
 function editRoute(index){const route=store.routes[index];if(route)openRouteForm(route);}
 function moveRoute(index,step){const next=index+step;if(next<0||next>=store.routes.length)return;[store.routes[index],store.routes[next]]=[store.routes[next],store.routes[index]];persist();}
@@ -344,7 +347,8 @@ function saveSettings(){
 }
 function previewFeedback(){if(store.settings.feedback==='beep')playTone(920,.1);else if(store.settings.feedback==='voice'){audioUnlocked=true;speak('Rota Centro, módulo dois, nível um.');}}
 function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));}
-function safeAttr(value){return String(value??'').replace(/["'<>]/g,'');}
+function safeAttr(value){return String(value??'').replace(/[^A-Za-z0-9_-]/g,'');}
+function safeColor(value){return /^#[0-9a-f]{6}$/i.test(String(value??''))?String(value):'#EC4899';}
 function setNetworkState(){renderHeader();}
 window.addEventListener('online',setNetworkState);window.addEventListener('offline',setNetworkState);
 function importTemplateRows(){return DEMO_ROWS.map(row=>({...row}));}
@@ -355,7 +359,7 @@ function downloadTemplateCsv(){
 function downloadExampleXlsx(){const link=document.createElement('a');link.href='Modelo-FAST-MAIA.xlsx';link.download='Modelo-FAST-MAIA.xlsx';link.click();}
 function downloadSharedModel(kind){const file=kind==='routes'?'modelo-rotas-compartilhadas.csv':'modelo-registro-bases.csv';const link=document.createElement('a');link.href=file;link.download=file;link.click();}
 function downloadText(filename,text,type){const url=URL.createObjectURL(new Blob([text],{type})),link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
-function catalogUrl(){return new URLSearchParams(location.search).get('catalogo')||store.settings.catalogUrl||'';}
+function catalogUrl(){return INITIAL_PARAMS.get('catalogo')||store.settings.catalogUrl||localGet('fastmaia-catalog-url');}
 function isGoogleCsvUrl(value){try{const url=new URL(value);return url.protocol==='https:'&&['docs.google.com','docs.googleusercontent.com'].includes(url.hostname);}catch{return false;}}
 function saveBaseCatalog(){
   const url=byId('baseCatalogUrl').value.trim();if(!isGoogleCsvUrl(url)){toast('Use o link HTTPS CSV publicado do Google Sheets.','error');return;}
@@ -369,7 +373,7 @@ async function loadBaseCatalog(showMessage=false){
     if(byId('catalogStatus'))byId('catalogStatus').textContent='Carregando catálogo compartilhado…';
     const response=await fetch(url,{cache:'no-store'});if(!response.ok)throw new Error('Google Sheets não respondeu.');
     const rows=parseCsv(await response.text());
-    sharedBases=rows.map(row=>({id:readField(row,'id_base','id'),name:readField(row,'nome_base','base','nome'),appName:readField(row,'nome_aplicativo','app','nome_app')||'FAST MAIA',logo:readField(row,'logo_url','logo'),ordersUrl:readField(row,'url_pedidos_csv','pedidos_csv','url_csv_pedidos'),routesUrl:readField(row,'url_rotas_csv','rotas_csv','url_csv_rotas'),active:!['0','false','nao','não','inativo'].includes(norm(readField(row,'ativa','ativo','active')))})).filter(base=>base.id&&base.name&&base.ordersUrl&&base.active);
+    sharedBases=rows.map(row=>({id:readField(row,'id_base','id'),name:readField(row,'nome_base','base','nome'),appName:readField(row,'nome_aplicativo','app','nome_app')||'FAST MAIA',logo:readField(row,'logo_url','logo'),ordersUrl:readField(row,'url_pedidos_csv','pedidos_csv','url_csv_pedidos'),routesUrl:readField(row,'url_rotas_csv','rotas_csv','url_csv_rotas'),feedback:readField(row,'modo_retorno'),speakField:readField(row,'informacao_falada','informação_falada'),voiceName:readField(row,'voz_ptbr','voz'),rate:readField(row,'velocidade'),errorSound:readField(row,'retorno_nao_encontrado','som_nao_encontrado'),defaultGroup:readField(row,'agrupamento_padrao'),active:!['0','false','nao','não','inativo'].includes(norm(readField(row,'ativa','ativo','active')))})).filter(base=>base.id&&base.name&&base.ordersUrl&&base.active);
     const select=byId('sharedBaseSelect');if(select){select.innerHTML=sharedBases.length?sharedBases.map(base=>`<option value="${escapeHtml(base.id)}">${escapeHtml(base.name)}</option>`).join(''):'<option value="">Nenhuma base ativa no catálogo</option>';}
     if(!sharedBases.length){if(byId('catalogStatus'))byId('catalogStatus').textContent='Catálogo carregado, mas nenhuma linha ativa tem id, nome e URL de pedidos.';return;}
     const selectedId=ACTIVE_BASE_ID!=='local'?ACTIVE_BASE_ID:(select?.value||sharedBases[0].id);
@@ -380,7 +384,7 @@ async function loadBaseCatalog(showMessage=false){
       if(byId('catalogStatus'))byId('catalogStatus').textContent=`Catálogo carregado · ${sharedBases.length} base(s) disponível(is). Escolha uma base para abrir sua administração ou bipagem.`;
       return;
     }
-    applyBaseBrand(selectedSharedBase);await syncSelectedBase(false);
+    applyBaseBrand(selectedSharedBase);applyBaseSettings(selectedSharedBase);populateControls();await syncSelectedBase(false);
     if(byId('catalogStatus'))byId('catalogStatus').textContent=`Catálogo atualizado · ${sharedBases.length} base(s) disponível(is) · ${selectedSharedBase.name}`;
     if(byId('operatorLinkStatus'))byId('operatorLinkStatus').textContent='Para a equipe, compartilhe o link “Abrir bipagem” com a base selecionada.';
     if(showMessage)toast(`Base ${selectedSharedBase.name} carregada.`, 'success');
@@ -407,6 +411,12 @@ function applyBaseBrand(base){
     if(base.logo)try{const logo=new URL(base.logo);if(logo.protocol==='https:'){const image=document.createElement('img');image.src=logo.href;image.alt=base.name;mark.textContent='';mark.appendChild(image);}}catch{}
   });
 }
+function applyBaseSettings(base){
+  const valid={feedback:['voice','beep','silent'],speakField:['label','neighborhood','street','customer','route'],errorSound:['low','silent'],defaultGroup:['city','neighborhood','street','customer','address']};
+  for(const [key,allowed] of Object.entries(valid)){const value=base[key];if(value&&allowed.includes(value))store.settings[key]=value;}
+  if(base.voiceName)store.settings.voiceName=base.voiceName;
+  const rate=Number(base.rate);if(Number.isFinite(rate)&&rate>=.9&&rate<=1.3)store.settings.rate=rate;
+}
 function openBase(baseId,operator){
   const url=new URL(location.href);url.searchParams.set('base',baseId);url.searchParams.set('catalogo',catalogUrl());
   if(operator)url.searchParams.set('modo','operacao');else url.searchParams.delete('modo');
@@ -419,7 +429,8 @@ function openSelectedBase(operator){
 function shareOperatorLink(){
   const id=byId('sharedBaseSelect')?.value;if(!id||!catalogUrl()){toast('Carregue o catálogo e escolha uma base.','error');return;}
   const url=new URL('operacao.html',location.href);url.searchParams.set('modo','operacao');url.searchParams.set('base',id);url.searchParams.set('catalogo',catalogUrl());
-  navigator.clipboard?.writeText(url.href).then(()=>toast('Link de bipagem copiado.','success')).catch(()=>{if(byId('operatorLinkStatus'))byId('operatorLinkStatus').textContent=url.href;});
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(url.href).then(()=>toast('Link de bipagem copiado.','success')).catch(()=>{if(byId('operatorLinkStatus'))byId('operatorLinkStatus').textContent=url.href;});
+  else if(byId('operatorLinkStatus'))byId('operatorLinkStatus').textContent=url.href;
 }
 async function syncSheet(manual=false){
   const url=byId('sheetUrl').value.trim()||store.settings.sheetUrl;if(!url){if(manual)toast('Cole a URL CSV publicada do Google Sheets.','error');return;}
@@ -437,6 +448,7 @@ function registerServiceWorker(){if('serviceWorker'in navigator&&/^https?:$/.tes
 function boot(){
   if(OPERATOR_MODE)document.body.classList.add('operator-mode');
   if(OPERATOR_MODE)document.querySelector('link[rel="manifest"]').href='manifest-operacao.webmanifest';
+  try{if(INITIAL_PARAMS.get('catalogo'))localStorage.setItem('fastmaia-catalog-url',INITIAL_PARAMS.get('catalogo'));if(INITIAL_PARAMS.get('base'))localStorage.setItem('fastmaia-operator-base',INITIAL_PARAMS.get('base'));}catch{}
   populateControls();renderAll();setMode('CHEGADA');setNetworkState();startAutoSync();registerServiceWorker();
   if(byId('baseCatalogUrl')&&store.settings.catalogUrl)byId('baseCatalogUrl').value=store.settings.catalogUrl;
   loadBaseCatalog(false);setInterval(()=>{if(catalogUrl())loadBaseCatalog(false);},60000);
@@ -445,3 +457,4 @@ function boot(){
   setTimeout(()=>byId('appSplash')?.classList.add('is-hidden'),650);
 }
 boot();
+

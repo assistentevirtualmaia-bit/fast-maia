@@ -16,7 +16,7 @@
 .security-summary p{max-width:900px;margin:8px 0 0;color:#bcb9c2;font-size:11px;line-height:1.6}
 .security-summary strong{color:#f9a8d4}
 body.operator-mode{padding-bottom:0}
-body.operator-mode .sidebar,body.operator-mode .bottom-nav,body.operator-mode .app-footer,body.operator-mode .session-panel,body.operator-mode .top-status .status-pill,body.operator-mode .settings-shortcut{display:none!important}
+body.operator-mode .sidebar,body.operator-mode .bottom-nav,body.operator-mode .app-footer,body.operator-mode .session-panel,body.operator-mode .top-status .status-pill,body.operator-mode .settings-shortcut,body.operator-mode .screen:not(#screen-reader){display:none!important}
 body.operator-mode .app-main{margin:0;max-width:none;padding:0 24px 28px}
 body.operator-mode .topbar{height:64px;margin-bottom:18px}
 body.operator-mode .mobile-brand{display:flex;align-items:center;gap:9px}

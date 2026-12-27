@@ -44,7 +44,7 @@ CATÁLOGO COM VÁRIAS BASES
 4. Escolha a base e abra Administração ou Bipagem. “Copiar link da bipagem” gera o link direto para os operadores.
 5. Altere os pedidos, rotas, nome, logo e URLs na planilha. O app consulta o catálogo e os dados da base novamente a cada minuto enquanto estiver aberto.
 
-Os campos aceitos em `CADASTRO_BASES` são `id_base`, `nome_base`, `nome_aplicativo`, `logo_url`, `url_pedidos_csv`, `url_rotas_csv` e `ativa`. Em rotas, `valores` pode usar ponto e vírgula entre os termos. Cada aparelho mantém cache offline separado por `id_base`.
+Os campos aceitos em `CADASTRO_BASES` são `id_base`, `nome_base`, `nome_aplicativo`, `logo_url`, `url_pedidos_csv`, `url_rotas_csv`, `ativa`, `modo_retorno`, `informacao_falada`, `voz_ptbr`, `velocidade`, `retorno_nao_encontrado` e `agrupamento_padrao`. Em rotas, `valores` pode usar ponto e vírgula entre os termos. Cada aparelho mantém cache offline separado por `id_base`.
 
 PUBLICAÇÃO HTTPS GRATUITA — GITHUB PAGES
 1. Crie um repositório no GitHub e envie todos os arquivos/pastas acima para a raiz do repositório.
