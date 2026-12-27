@@ -1,5 +1,5 @@
 /* Pequenas transições e abertura visual; sem dependências externas. */
-.startup-splash{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:11px;background:#09090b;transition:opacity .25s ease,visibility .25s ease}
+.startup-splash{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:11px;background:#09090b;transition:opacity .25s ease,visibility .25s ease;animation:splash-auto-hide .28s ease 1.6s forwards}
 .startup-splash.is-hidden{opacity:0;visibility:hidden;pointer-events:none}
 .splash-mark{display:grid;place-items:center;width:58px;height:58px;border-radius:19px;background:#ec4899;color:#210b17;font-size:30px;font-weight:900;box-shadow:0 8px 30px #ec489933}
 .startup-splash strong{font-size:13px;letter-spacing:.16em}
@@ -7,9 +7,10 @@
 .splash-progress{position:relative;width:128px;height:3px;margin-top:7px;overflow:hidden;border-radius:4px;background:#24242c}
 .splash-progress:after{position:absolute;inset:0 auto 0 0;width:42%;content:"";border-radius:4px;background:#ec4899;animation:splash-load .7s ease-in-out infinite alternate}
 @keyframes splash-load{to{transform:translateX(140%)}}
+@keyframes splash-auto-hide{to{opacity:0;visibility:hidden;pointer-events:none}}
 .screen.active{animation:screen-enter .18s ease both}
 @keyframes screen-enter{from{opacity:.72;transform:translateY(3px)}to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){.startup-splash,.screen{transition:none;animation:none}.splash-progress:after{animation:none}}
+@media(prefers-reduced-motion:reduce){.startup-splash,.screen{transition:none}.startup-splash{animation:splash-auto-hide .01s linear .5s forwards}.splash-progress:after{animation:none}}
 .security-summary{margin-top:14px;border-color:#3b3037;background:linear-gradient(145deg,#17151a,#121217)}
 .security-summary h2{margin:6px 0 9px;font-size:16px}
 .security-summary p{max-width:900px;margin:8px 0 0;color:#bcb9c2;font-size:11px;line-height:1.6}
