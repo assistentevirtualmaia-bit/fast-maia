@@ -4,6 +4,7 @@ FAST MAIA — triagem de carga last mile
 ESTRUTURA
 - index.html: entrada do PWA e marcação das telas.
 - app.css: tema responsivo preto/rosa e componentes de operação.
+- app-enhancements.css: abertura, transições e avisos de segurança.
 - app.js: base local, importação, câmera, leitura HID, voz, rotas e histórico.
 - manifest.webmanifest: nome, cores, ícones e abertura standalone.
 - sw.js: cache do aplicativo para reabertura offline após a primeira visita.
@@ -44,3 +45,8 @@ LIMITES DE DISPOSITIVO
 - A câmera usa BarcodeDetector nativo e lê QR Code, EAN-13, Code 128 e Code 39 quando o navegador oferece esses formatos. Chrome/Edge atual em HTTPS é a opção recomendada.
 - Leitores Bluetooth são emparelhados nas configurações do próprio aparelho; o navegador recebe os códigos como teclado HID. O app não faz pareamento Bluetooth direto.
 - A fala usa as vozes pt-BR instaladas no aparelho. A disponibilidade e naturalidade variam entre navegadores e sistemas.
+
+SEGURANÇA E DADOS
+- O app estático não recebe dados em um servidor próprio. Pedidos, rotas, voz e histórico ficam no armazenamento local de cada navegador.
+- ViaCEP recebe o CEP consultado. A planilha CSV publicada pelo Google é uma fonte de leitura; qualquer pessoa com o link pode acessar o conteúdo publicado.
+- Para sincronizar múltiplas bases entre aparelhos com perfis administrativos, use um backend autenticado com permissões por base. Não coloque chave secreta ou senha no JavaScript público; credenciais administrativas precisam ficar no servidor.

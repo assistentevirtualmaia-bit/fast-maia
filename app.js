@@ -207,10 +207,15 @@ function playTone(frequency=880,duration=.095){
 function speak(text){
   if(!audioUnlocked||store.settings.feedback!=='voice'||!('speechSynthesis'in window))return;
   speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(text);utterance.lang='pt-BR';utterance.rate=Number(store.settings.rate)||1;
-  const voices=speechSynthesis.getVoices(),chosen=voices.find(v=>v.name===store.settings.voiceName)||voices.find(v=>/^pt-BR/i.test(v.lang))||voices.find(v=>/^pt/i.test(v.lang));if(chosen)utterance.voice=chosen;speechSynthesis.speak(utterance);
+  const chosen=preferredBrazilianVoice();if(chosen)utterance.voice=chosen;speechSynthesis.speak(utterance);
+}
+function preferredBrazilianVoice(){
+  if(!('speechSynthesis'in window))return null;
+  const voices=speechSynthesis.getVoices(),selected=voices.find(voice=>voice.name===store.settings.voiceName);
+  return selected||voices.find(voice=>/^google/i.test(voice.name)&&/pt[-_]BR/i.test(voice.lang))||voices.find(voice=>/pt[-_]BR/i.test(voice.lang))||voices.find(voice=>/^pt/i.test(voice.lang))||null;
 }
 async function unlockAudio(){
-  try{audioContext ||= new AudioContext();await audioContext.resume();audioUnlocked=true;byId('audioUnlock').classList.add('unlocked');byId('audioUnlock').innerHTML='<svg class="icon" aria-hidden="true"><use href="#i-volume"></use></svg><span>Áudio ativo</span>';playTone(720,.07);if('speechSynthesis'in window){speechSynthesis.cancel();const test=new SpeechSynthesisUtterance('Áudio ativado. FAST MAIA pronto.');test.lang='pt-BR';test.rate=Number(store.settings.rate)||1;const voice=speechSynthesis.getVoices().find(v=>v.name===store.settings.voiceName)||speechSynthesis.getVoices().find(v=>/^pt-BR/i.test(v.lang));if(voice)test.voice=voice;speechSynthesis.speak(test);}toast('Voz e áudio ativados neste aparelho.','success');}
+  try{audioContext ||= new AudioContext();await audioContext.resume();audioUnlocked=true;byId('audioUnlock').classList.add('unlocked');byId('audioUnlock').innerHTML='<svg class="icon" aria-hidden="true"><use href="#i-volume"></use></svg><span>Áudio ativo</span>';playTone(720,.07);if('speechSynthesis'in window){speechSynthesis.cancel();const test=new SpeechSynthesisUtterance('Áudio ativado. FAST MAIA pronto.');test.lang='pt-BR';test.rate=Number(store.settings.rate)||1;const voice=preferredBrazilianVoice();if(voice)test.voice=voice;speechSynthesis.speak(test);}toast('Voz e áudio ativados neste aparelho.','success');}
   catch{toast('O navegador não conseguiu ativar o áudio.','error');}
 }
 function recordScan(code,source='manual'){
@@ -327,7 +332,7 @@ function exportHistoryCsv(){
 }
 function renderStorageInfo(){byId('storageInfo').textContent=`${Object.keys(store.orders).length} pedidos · ${Object.keys(store.cep).length} CEPs guardados · ${store.events.length} eventos no histórico deste navegador.`;}
 function refreshVoiceOptions(){
-  if(!('speechSynthesis'in window))return;const select=byId('voiceSelect'),voices=speechSynthesis.getVoices().filter(v=>/^pt(-|_)/i.test(v.lang));select.innerHTML='<option value="">Padrão pt-BR do aparelho</option>'+voices.map(v=>`<option value="${escapeHtml(v.name)}">${escapeHtml(v.name)} · ${escapeHtml(v.lang)}</option>`).join('');select.value=store.settings.voiceName||'';
+  if(!('speechSynthesis'in window))return;const select=byId('voiceSelect'),voices=speechSynthesis.getVoices().filter(v=>/^pt(-|_)/i.test(v.lang)).sort((a,b)=>Number(/^google/i.test(b.name)&&/pt[-_]BR/i.test(b.lang))-Number(/^google/i.test(a.name)&&/pt[-_]BR/i.test(a.lang)));select.innerHTML='<option value="">Automática · prioriza Google pt-BR</option>'+voices.map(v=>`<option value="${escapeHtml(v.name)}">${escapeHtml(v.name)} · ${escapeHtml(v.lang)}</option>`).join('');select.value=store.settings.voiceName||'';
 }
 function updateRateLabel(){byId('voiceRateValue').textContent=`${Number(byId('voiceRate').value).toFixed(2)}×`;}
 function saveSettings(){
@@ -361,5 +366,6 @@ function registerServiceWorker(){if('serviceWorker'in navigator&&/^https?:$/.tes
 function boot(){
   populateControls();renderAll();setMode('CHEGADA');setNetworkState();startAutoSync();registerServiceWorker();
   if('speechSynthesis'in window)speechSynthesis.addEventListener?.('voiceschanged',refreshVoiceOptions);
+  setTimeout(()=>byId('appSplash')?.classList.add('is-hidden'),650);
 }
 boot();
