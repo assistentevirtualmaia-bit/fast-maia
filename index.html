@@ -39,6 +39,7 @@
       <button data-screen="triage" class="nav-item active" onclick="showScreen('triage')"><svg class="icon nav-icon"><use href="#i-home"/></svg><span>Visão geral</span></button>
       <button data-screen="reader" class="nav-item" onclick="showScreen('reader')"><svg class="icon nav-icon"><use href="#i-scan"/></svg><span>Leitor e triagem</span></button>
       <button data-screen="routes" class="nav-item" onclick="showScreen('routes')"><svg class="icon nav-icon"><use href="#i-route"/></svg><span>Rotas e carga</span></button>
+      <button data-screen="backlog" class="nav-item" onclick="showScreen('backlog')"><svg class="icon nav-icon"><use href="#i-clock"/></svg><span>Backlog</span><b class="nav-badge" id="backlogNavCount">0</b></button>
       <button data-screen="base" class="nav-item" onclick="showScreen('base')"><svg class="icon nav-icon"><use href="#i-database"/></svg><span>Base de pedidos</span></button>
       <button data-screen="history" class="nav-item" onclick="showScreen('history')"><svg class="icon nav-icon"><use href="#i-clock"/></svg><span>Histórico</span></button>
     </nav>
@@ -106,6 +107,51 @@
       <section class="panel schema-panel"><div><div class="eyebrow">COLUNAS RECONHECIDAS</div><h2>Pedidos last mile</h2><p class="schema-tags"><span>Número de pedido JMS / codigo</span><span>Município de Destino</span><span>CEP destino</span><span>Nome do destinatário</span><span>Conteúdo do pacote</span><span>Rua / Bairro</span><span>Etiqueta</span><span>Fala</span></p></div><div class="schema-note">A rota pode usar bairro, cidade, rua, endereço, destinatário ou CEP. Quando rua/bairro não vierem na planilha, o sistema consulta o CEP na primeira bipagem e guarda o retorno localmente.</div></section>
     </section>
 
+    <section class="screen" id="screen-backlog">
+      <div class="page-heading backlog-heading"><div><div class="eyebrow">CONTROLE DE PERMANÊNCIA</div><h1>Backlog e peças sem movimentação</h1><p>Encontre o que está parado, entenda o motivo e prepare o próximo encaminhamento.</p></div><button class="button primary" onclick="focusBacklogScanner()"><span>⌁</span> Iniciar rebipagem em lote</button></div>
+      <div class="backlog-kpis">
+        <article class="backlog-kpi"><span>BACKLOG ATUAL</span><strong id="backlogTotal">0</strong><small id="backlogVolumes">0 volumes</small></article>
+        <article class="backlog-kpi risk"><span>SEM MOVIMENTAÇÃO · 3+ DIAS</span><strong id="backlogOverdue">0</strong><small id="backlogOverduePct">Acima do limite operacional</small></article>
+        <article class="backlog-kpi"><span>SEM DATA DE MOVIMENTAÇÃO</span><strong id="backlogNoMovement">0</strong><small>Separadas para revisão do dado</small></article>
+        <article class="backlog-kpi"><span>SAÍRAM E TIVERAM FALHA</span><strong id="backlogFailedReturns">0</strong><small>Com motivo na 1ª, 2ª ou 3ª saída</small></article>
+      </div>
+
+      <section class="panel backlog-scan-panel">
+        <div class="backlog-scan-head"><div><div class="eyebrow">RELEITURA CONTÍNUA</div><h2>Preparar rebipagem</h2><p>Leia um JMS por vez. O app mostra o último bipe, tentativas e uma sugestão para a fila de separação.</p></div><div class="backlog-batch-count"><span>SESSÃO</span><b id="backlogBatchCount">0</b><small>peças direcionadas</small></div></div>
+        <label class="input-label" for="backlogScanInput">Número do pedido JMS</label>
+        <div class="backlog-scan-entry"><input id="backlogScanInput" class="text-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Bipe ou digite o código JMS"><button class="button primary" onclick="backlogManualScan()">Ler peça</button><button class="button secondary" onclick="focusBacklogScanner()">Focar leitor</button></div>
+        <div class="backlog-scan-feedback" id="backlogScanFeedback" aria-live="polite">Campo pronto para leitor USB/Bluetooth. Enter ou Tab finaliza a leitura.</div>
+        <div id="backlogCurrentItem" class="backlog-current-item hidden"></div>
+      </section>
+      <aside class="backlog-detail-drawer" id="backlogDetailDrawer" aria-live="polite"><div class="backlog-detail-copy"><div class="eyebrow">DETALHE DO PEDIDO</div><h2 id="backlogDetailCode">Selecione uma peça</h2><div id="backlogDetailInfo" class="backlog-detail-info">Os dados e o código QR aparecem aqui ao selecionar um pedido.</div></div><div class="backlog-qr-wrap"><div id="backlogQr" class="backlog-qr" aria-label="QR Code do pedido selecionado"></div><small>QR do número JMS · somente computador</small></div><div class="backlog-detail-action" id="backlogDetailAction"></div></aside>
+
+      <section class="panel backlog-filters-panel">
+        <div class="backlog-filter-title"><div><div class="eyebrow">ANÁLISE DA BASE</div><h2>Filtros e agrupamento</h2></div><button class="text-button" onclick="resetBacklogFilters()">Limpar filtros</button></div>
+        <div class="backlog-filters">
+          <label class="backlog-search-field"><span>Pesquisar pedido, pessoa, endereço ou conteúdo</span><input id="backlogSearch" class="text-input" type="search" placeholder="Ex.: JMS, nome, rua…" oninput="renderBacklog()"></label>
+          <label><span>Data do período</span><select id="backlogDateBasis" class="text-input" onchange="renderBacklog()"><option value="last">Última movimentação</option><option value="arrival">Chegada à base destino</option><option value="forecast">Data prevista de entrega</option></select></label>
+          <label><span>De</span><input id="backlogDateFrom" class="text-input" type="date" onchange="renderBacklog()"></label>
+          <label><span>Até</span><input id="backlogDateTo" class="text-input" type="date" onchange="renderBacklog()"></label>
+          <label><span>Retenção sem movimento</span><select id="backlogRetentionFilter" class="text-input" onchange="renderBacklog()"><option value="all">Todas as faixas</option><option value="0-2">0–2 dias</option><option value="gt3">3+ dias · limite</option><option value="3">3 dias</option><option value="4">4 dias</option><option value="5">5 dias</option><option value="6">6 dias</option><option value="7">7 dias</option><option value="8">8 dias</option><option value="9">9 dias</option><option value="10">10 dias</option><option value="gt10">Mais de 10 dias</option><option value="unknown">Sem data de movimentação</option></select></label>
+          <label><span>Embarcador / cliente de envio</span><select id="backlogShipperFilter" class="text-input" onchange="renderBacklog()"><option value="all">Todos</option></select></label>
+          <label><span>Entregador responsável</span><select id="backlogCourierFilter" class="text-input" onchange="renderBacklog()"><option value="all">Todos</option></select></label>
+          <label><span>Motivo de falha</span><select id="backlogReasonFilter" class="text-input" onchange="renderBacklog()"><option value="all">Todos os motivos</option></select></label>
+          <label><span>Ação sugerida</span><select id="backlogActionFilter" class="text-input" onchange="renderBacklog()"><option value="all">Todas as ações</option><option value="courier">Entregador</option><option value="base">Base</option><option value="return">Devolução · validar</option></select></label>
+          <label><span>Agrupar por</span><select id="backlogGroupBy" class="text-input" onchange="renderBacklog()"><option value="retention">Retenção sem movimento</option><option value="arrival">Data de chegada à base</option><option value="forecast">Data prevista de entrega</option><option value="shipper">Embarcador</option><option value="courier">Entregador</option><option value="reason">Motivo de falha</option><option value="action">Ação sugerida</option><option value="destination">Município de destino</option></select></label>
+        </div>
+        <div class="backlog-filter-summary" id="backlogFilterSummary">Mostrando a base completa.</div>
+      </section>
+
+      <div class="backlog-analysis-grid">
+        <section class="panel backlog-chart-panel"><div class="backlog-panel-heading"><div><h2>Peças por tempo sem movimentação</h2><p>Contagem por dias completos desde a última operação; sem data fica em grupo separado.</p></div><span class="chart-unit">PEDIDOS</span></div><div class="backlog-chart" id="backlogChart" role="img" aria-label="Distribuição do backlog por dias sem movimentação"></div></section>
+        <section class="panel backlog-insights-panel"><div class="backlog-panel-heading"><div><h2>Ações para reduzir o backlog</h2><p>Prioridades calculadas pelos eventos registrados na planilha.</p></div></div><div id="backlogInsights" class="backlog-insights"></div></section>
+      </div>
+
+      <section class="panel backlog-queue-panel"><div class="backlog-queue-heading"><div><div class="eyebrow">FILA PRIORITÁRIA</div><h2>Peças para direcionar</h2><p>Ordenadas por mais tempo sem movimentação. No celular, cada peça vira um cartão tocável.</p></div><button class="button secondary compact" onclick="exportBacklogCsv()">⇩ Exportar lista</button></div><div class="backlog-list-meta" id="backlogListMeta"></div><div id="backlogList" class="backlog-list"></div><div id="backlogPagination" class="backlog-pagination"></div></section>
+
+      <p class="backlog-privacy-note">As sugestões organizam a separação. Devoluções e mudanças de responsabilidade precisam ser confirmadas pela operação. A fila e os registros de rebipagem ficam neste aparelho.</p>
+    </section>
+
     <section class="screen" id="screen-history">
       <div class="page-heading"><div><div class="eyebrow">REGISTRO DE OPERAÇÃO</div><h1>Histórico da sessão</h1><p>Chegadas, saídas e códigos sem correspondência.</p></div><button class="button primary" onclick="exportHistoryCsv()">⇩ Exportar CSV</button></div>
       <section class="panel history-panel"><div class="history-toolbar"><div class="filter-tabs"><button class="active" data-filter="all" onclick="setHistoryFilter('all')">Todos</button><button data-filter="CHEGADA" onclick="setHistoryFilter('CHEGADA')">Chegada</button><button data-filter="SAÍDA" onclick="setHistoryFilter('SAÍDA')">Saída</button><button data-filter="unknown" onclick="setHistoryFilter('unknown')">Não encontrados</button></div><span class="history-count" id="historyCount">0 eventos</span></div><div class="history-table-head"><span>HORÁRIO</span><span>ETAPA / STATUS</span><span>CÓDIGO JMS</span><span>DESTINATÁRIO / ITEM</span><span>DESTINO / ROTA</span></div><div id="historyList" class="history-list"><div class="empty-state">Nenhuma bipagem registrada nesta sessão.</div></div></section>
@@ -125,6 +171,7 @@
     <button class="active" data-screen="triage" onclick="showScreen('triage')"><svg class="icon"><use href="#i-home"/></svg><small>Triagem</small></button>
     <button data-screen="reader" onclick="showScreen('reader')"><svg class="icon"><use href="#i-scan"/></svg><small>Leitor</small></button>
     <button data-screen="base" onclick="showScreen('base')"><svg class="icon"><use href="#i-database"/></svg><small>Base</small></button>
+    <button data-screen="backlog" onclick="showScreen('backlog')"><svg class="icon"><use href="#i-clock"/></svg><small>Backlog</small></button>
     <button data-screen="history" onclick="showScreen('history')"><svg class="icon"><use href="#i-clock"/></svg><small>Histórico</small></button>
   </nav>
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>

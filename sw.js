@@ -1,4 +1,4 @@
-const CACHE_NAME='fast-maia-shell-v14';
+const CACHE_NAME='fast-maia-shell-v15';
 const APP_FILES=[
   './index.html',
   './operacao.html',

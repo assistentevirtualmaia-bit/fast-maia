@@ -32,7 +32,8 @@ function loadStore(){
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
     if(saved){
-      return {orders:saved.orders||{},routes:saved.routes||[],events:saved.events||[],cep:saved.cep||{},settings:{...DEFAULT_SETTINGS,...(saved.settings||{})},hasUserBase:saved.hasUserBase!==false};
+      const orders={};Object.entries(saved.orders||{}).forEach(([key,order])=>{if(!order)return;const {raw,...compact}=order,mapped=raw?mapRow(raw):null;orders[key]={...(mapped||{}),...compact};});
+      return {orders,routes:saved.routes||[],events:saved.events||[],backlogActions:saved.backlogActions||[],cep:saved.cep||{},settings:{...DEFAULT_SETTINGS,...(saved.settings||{})},hasUserBase:saved.hasUserBase!==false};
     }
     const old = JSON.parse(localStorage.getItem(LEGACY_KEY) || 'null');
     if(old){
@@ -41,11 +42,11 @@ function loadStore(){
       const events = (old.events||[]).map(e=>({code:e.code,mode:e.mode||'CHEGADA',ok:e.ok!==false,name:e.o?.name||'',label:e.o?e.o.label||e.o.street||e.o.city:'',route:e.o?e.o.route||e.o.city:'',address:e.o?e.o.address||e.o.street||'':'',time:e.time||new Date().toISOString(),volume:e.o?.volume||'1'}));
       const routes=(old.routes||[]).map(route=>({...route,criterion:route.criterion||({city:'city',bairro:'neighborhood',rua:'street',cliente:'customer',endereco:'address'}[route.by]||'neighborhood'),color:route.color||'#EC4899'}));
       const oldSpeak=old.settings?.speak,voiceMap={bairro:'neighborhood',rua:'street',cliente:'customer',rota:'route'};
-      return {orders,routes,events,cep:old.cep||{},settings:{...DEFAULT_SETTINGS,...(old.settings||{}),speakField:old.settings?.speakField||voiceMap[oldSpeak]||'label',syncSeconds:old.settings?.syncSeconds??60},hasUserBase:true};
+      return {orders,routes,events,backlogActions:[],cep:old.cep||{},settings:{...DEFAULT_SETTINGS,...(old.settings||{}),speakField:old.settings?.speakField||voiceMap[oldSpeak]||'label',syncSeconds:old.settings?.syncSeconds??60},hasUserBase:true};
     }
   } catch(err){ console.warn('Base local anterior não pôde ser lida.',err); }
   const orders={};DEMO_ROWS.forEach(r=>{const o=mapRow(r);orders[o.id]=o});
-  return {orders,routes:[],events:[],cep:{},settings:{...DEFAULT_SETTINGS},hasUserBase:false};
+  return {orders,routes:[],events:[],backlogActions:[],cep:{},settings:{...DEFAULT_SETTINGS},hasUserBase:false};
 }
 function persist(){
   try{localStorage.setItem(STORE_KEY,JSON.stringify(store));}
@@ -58,11 +59,12 @@ function showScreen(name){
   if(OPERATOR_MODE&&name!=='reader')return;
   document.querySelectorAll('.screen').forEach(el=>el.classList.toggle('active',el.id===`screen-${name}`));
   document.querySelectorAll('[data-screen]').forEach(el=>el.classList.toggle('active',el.dataset.screen===name));
-  const title={triage:'Triagem last mile',reader:'Câmera e leitor',routes:'Rotas e carga',base:'Base de pedidos',history:'Histórico da sessão',settings:'Administração'}[name]||'FAST MAIA';
+  const title={triage:'Triagem last mile',reader:'Câmera e leitor',routes:'Rotas e carga',backlog:'Backlog',base:'Base de pedidos',history:'Histórico da sessão',settings:'Administração'}[name]||'FAST MAIA';
   if(byId('mobileSubtitle'))byId('mobileSubtitle').textContent=title;
   window.scrollTo({top:0,behavior:'smooth'});
   if(name==='reader')setTimeout(()=>byId('scanInput').focus({preventScroll:true}),100);
   if(name==='routes'){renderLoadBoard();renderLocationBoard();}
+  if(name==='backlog'){renderBacklog();setTimeout(()=>byId('backlogScanInput')?.focus({preventScroll:true}),100);}
   if(name==='settings')refreshVoiceOptions();
 }
 function setMode(mode){currentMode=mode;byId('arrivalMode').classList.toggle('selected',mode==='CHEGADA');byId('departureMode').classList.toggle('selected',mode==='SAÍDA');}
@@ -72,7 +74,7 @@ function toast(message,type='info'){
 function norm(value){return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()}
 function cleanCode(value){return String(value??'').trim().replace(/\r|\n/g,'')}
 function readField(row,...aliases){
-  const keys=Object.keys(row);for(const alias of aliases){const key=keys.find(k=>norm(k)===norm(alias));if(key!==undefined&&row[key]!==undefined&&row[key]!==null&&String(row[key]).trim()!=='')return String(row[key]).trim();}return '';
+  const keys=Object.keys(row||{});for(const alias of aliases){const key=keys.find(k=>norm(k)===norm(alias));if(key!==undefined&&row[key]!==undefined&&row[key]!==null&&String(row[key]).trim()!=='')return String(row[key]).trim();}return '';
 }
 function mapRow(row){
   const raw={};Object.entries(row||{}).forEach(([k,v])=>raw[String(k).trim()]=v);
@@ -88,8 +90,19 @@ function mapRow(row){
   const label=readField(raw,'etiqueta','label','grupo de triagem','localização','localizacao','destino');
   const speech=readField(raw,'fala','speech','texto falado');
   const courier=readField(raw,'Entregador','Nome do entregador','Responsável pela entrega','Responsavel pela entrega','courier');
+  const shipper=readField(raw,'Nome do cliente de envio','Embarcador','Cliente de envio','Plataforma de e-commerce','shipper');
   const volume=readField(raw,'Quantidade de volumes','volumes','volume');
-  return {id:String(id),name,content,city,cep,neighborhood,street,address,label,speech,courier,volume,raw};
+  const lastBip=readField(raw,'Status último bipe','Último Bipe do Cliente','Ultimo Bipe do Cliente','Último bipe','last bip');
+  const lastOperation=readField(raw,'Horário da última operação','Horario da ultima operacao','Última operação','last operation');
+  const baseArrival=readField(raw,'Horário do pacote chegado da base destino','Horario do pacote chegado da base destino','Data de chegada à base','Chegada na base destino');
+  const predictedDelivery=readField(raw,'Data prevista de entrega','data prevista de entrega','forecast delivery');
+  const attempts=[1,2,3].map(number=>({time:readField(raw,`Horário da ${number===1?'primeira':number===2?'segunda':'terceira'} saída para entrega`,`Horario da ${number===1?'primeira':number===2?'segunda':'terceira'} saida para entrega`),reason:readField(raw,`Motivo de insucesso na ${number===1?'primeira':number===2?'segunda':'terceira'} saída para entrega`,`Motivo de insucesso na ${number===1?'primeira':number===2?'segunda':'terceira'} saida para entrega`)}));
+  const deliveredAt=readField(raw,'Horário da entrega','Horario da entrega','Data da entrega');
+  const returnedAt=readField(raw,'horário de registro de devolução','Horario de registro de devolucao','Data de devolução registrada');
+  const finalType=readField(raw,'Tipo de finalização','Tipo de finalizacao');
+  const lastBase=readField(raw,'Última base de escaneamento','Ultima base de escaneamento','Nome da base destino do pacote chegado');
+  const departureDate=readField(raw,'Horário de saída para entrega','Horario de saida para entrega'),genericStatus=readField(raw,'Status','status');
+  return {id:String(id),name,content,city,cep,neighborhood,street,address,label,speech,courier,shipper,volume,lastBip,lastOperation,baseArrival,predictedDelivery,attempts,deliveredAt,returnedAt,finalType,lastBase,departureDate,genericStatus};
 }
 function parseCsv(text){
   const first=(text.replace(/^\uFEFF/,'').split(/\r?\n/,1)[0]||'');
@@ -187,7 +200,137 @@ async function resolveCep(order){
 function volumeCount(order){const match=String(order.volume||'').match(/\d+(?:[.,]\d+)?/);const n=Number((match?.[0]||'1').replace(',','.'));return n>0?Math.ceil(n):1;}
 function colorFor(label){let hash=0;for(const char of String(label))hash=(hash*31+char.charCodeAt(0))|0;return `hsl(${Math.abs(hash)%360} 62% 58%)`;}
 function eventIsToday(event){return new Date(event.time).toDateString()===new Date().toDateString();}
-function renderAll(){renderHeader();renderOverview();renderSession();renderLoadBoard();renderLocationBoard();renderRouteRules();renderCustomers();renderHistory();renderStorageInfo();}
+function parseSheetDate(value){
+  const text=String(value??'').trim();if(!text)return null;
+  if(/^\d{4,6}(?:\.\d+)?$/.test(text)){const serial=Number(text);if(serial>20000&&serial<100000)return new Date(Date.UTC(1899,11,30)+serial*86400000);}
+  const br=text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);if(br){let year=Number(br[3]);if(year<100)year+=year<70?2000:1900;const date=new Date(year,Number(br[2])-1,Number(br[1]),Number(br[4]||0),Number(br[5]||0),Number(br[6]||0));return Number.isNaN(date.getTime())?null:date;}
+  const parsed=new Date(text);return Number.isNaN(parsed.getTime())?null:parsed;
+}
+function daysSince(date){return date?Math.max(0,Math.floor((Date.now()-date.getTime())/86400000)):null;}
+function retentionKey(days){if(days===null)return'unknown';if(days<=2)return'0-2';if(days>10)return'gt10';return String(days);}
+function retentionLabel(days){if(days===null)return'Sem data';if(days<=2)return'0–2 dias';if(days>10)return'Mais de 10 dias';return`${days} ${days===1?'dia':'dias'}`;}
+function displayDate(value){const date=value instanceof Date?value:parseSheetDate(value);return date?date.toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'numeric'}):'Sem data';}
+function backlogModel(order){
+  const attemptRows=(order.attempts||[]).map((attempt,index)=>({...attempt,index:index+1,date:parseSheetDate(attempt.time)})).filter(attempt=>attempt.reason||attempt.date);
+  const latestOperation=parseSheetDate(order.lastOperation),baseArrival=parseSheetDate(order.baseArrival),forecast=parseSheetDate(order.predictedDelivery),delivery=parseSheetDate(order.deliveredAt),returnDate=parseSheetDate(order.returnedAt);
+  const candidates=[baseArrival,...attemptRows.map(attempt=>attempt.date),parseSheetDate(order.departureDate)].filter(Boolean).sort((a,b)=>b-a);
+  const lastActivity=latestOperation||candidates[0]||null,days=daysSince(lastActivity),baseDays=daysSince(baseArrival),status=order.lastBip||order.genericStatus||'Status de bipe não informado';
+  const finalNorm=norm(order.finalType),statusNorm=norm(status),failureCount=attemptRows.filter(attempt=>attempt.reason).length;
+  const closed=!!delivery||!!returnDate||/(entregue|devolvido|devolucao concluida|finalizado com entrega)/.test(finalNorm)||/(^|\b)entregue(\b|$)/.test(statusNorm);
+  const failedAt=attemptRows.filter(attempt=>attempt.reason).map(attempt=>attempt.date).filter(Boolean).sort((a,b)=>b-a)[0]||null;
+  const returnedToBase=failureCount>0&&((baseArrival&&failedAt&&baseArrival>failedAt)||/(retorn|recebido na base|chegou na base|transferido para base)/.test(statusNorm));
+  const route=matchRoute(order),responsible=order.courier||route?.courier||'';
+  let action='base',actionLabel='Direcionar para a base',actionWhy='Revisar a localização e concluir a triagem da base.';
+  if(failureCount>=3){action='return';actionLabel='Devolução · validar';actionWhy='Há falha na terceira tentativa; confira a regra antes de registrar devolução.';}
+  else if(/saiu para entrega|saida para entrega|em rota|em entrega|out for delivery/.test(statusNorm)){action=responsible?'courier':'base';actionLabel=responsible?`Entregador · ${responsible}`:'Base · localizar responsável';actionWhy=responsible?'O último status indica saída para entrega. Confirmar com o responsável.':'A peça saiu para entrega, mas não há responsável identificado na planilha.';}
+  else if(returnedToBase&&responsible){action='courier';actionLabel=`Entregador · ${responsible}`;actionWhy='A peça teve insucesso e voltou à base; pode ser preparada para nova saída.';}
+  else if(responsible){action='courier';actionLabel=`Entregador · ${responsible}`;actionWhy='A planilha identifica o responsável pela entrega.';}
+  const reasons=attemptRows.filter(attempt=>attempt.reason).map(attempt=>({attempt:attempt.index,reason:attempt.reason,time:attempt.time,date:attempt.date}));
+  return {order,attemptRows,reasons,latestOperation,baseArrival,forecast,delivery,returnDate,lastActivity,days,baseDays,status,failureCount,returnedToBase,route,responsible,action,actionLabel,actionWhy,closed,retention:retentionKey(days),retentionText:retentionLabel(days)};
+}
+function currentBacklog(){return Object.values(store.orders).map(backlogModel).filter(item=>!item.closed);}
+function backlogSelectedFilters(){return {search:norm(byId('backlogSearch')?.value),basis:byId('backlogDateBasis')?.value||'last',from:byId('backlogDateFrom')?.value||'',to:byId('backlogDateTo')?.value||'',retention:byId('backlogRetentionFilter')?.value||'all',shipper:byId('backlogShipperFilter')?.value||'all',courier:byId('backlogCourierFilter')?.value||'all',reason:byId('backlogReasonFilter')?.value||'all',action:byId('backlogActionFilter')?.value||'all',group:byId('backlogGroupBy')?.value||'retention'};}
+function getFilteredBacklog(){
+  const filters=backlogSelectedFilters(),from=filters.from?new Date(`${filters.from}T00:00:00`):null,to=filters.to?new Date(`${filters.to}T23:59:59`):null;
+  return currentBacklog().filter(item=>{
+    const {order}=item,periodDate=filters.basis==='arrival'?item.baseArrival:filters.basis==='forecast'?item.forecast:item.lastActivity;
+    if(filters.search&&!norm([order.id,order.name,order.city,order.neighborhood,order.street,order.address,order.content,order.shipper,order.lastBip,item.responsible,...item.reasons.map(reason=>reason.reason)].join(' ')).includes(filters.search))return false;
+    if(filters.retention==='gt3'&&!(item.days!==null&&item.days>=3))return false;
+    if(filters.retention!=='all'&&filters.retention!=='gt3'&&filters.retention!==item.retention)return false;
+    if(filters.shipper!=='all'&&order.shipper!==filters.shipper)return false;
+    if(filters.courier!=='all'&&item.responsible!==filters.courier)return false;
+    if(filters.reason!=='all'&&!item.reasons.some(reason=>reason.reason===filters.reason))return false;
+    if(filters.action!=='all'&&item.action!==filters.action)return false;
+    if(from&&(!periodDate||periodDate<from))return false;if(to&&(!periodDate||periodDate>to))return false;
+    return true;
+  }).sort((a,b)=>(b.days??-1)-(a.days??-1)||String(a.order.id).localeCompare(String(b.order.id),'pt-BR'));
+}
+function backlogGroupLabel(item,group){
+  const order=item.order;
+  if(group==='retention')return item.retentionText;
+  if(group==='arrival')return item.baseArrival?`Chegada · ${displayDate(item.baseArrival)}`:'Chegada sem data';
+  if(group==='forecast')return item.forecast?`Previsão · ${displayDate(item.forecast)}`:'Sem data prevista';
+  if(group==='shipper')return order.shipper||'Embarcador não informado';
+  if(group==='courier')return item.responsible||'Sem entregador responsável';
+  if(group==='reason')return item.reasons[0]?.reason||'Sem falha registrada';
+  if(group==='action')return item.actionLabel;
+  return order.city||'Município não informado';
+}
+function uniqueSorted(values){return [...new Set(values.map(value=>String(value||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));}
+function setBacklogOptions(id,values,firstLabel){
+  const select=byId(id);if(!select)return;const previous=select.value;select.innerHTML=`<option value="all">${escapeHtml(firstLabel)}</option>`+values.map(value=>`<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');select.value=values.includes(previous)?previous:'all';
+}
+function renderBacklog(){
+  if(!byId('backlogList'))return;
+  const all=currentBacklog(),items=getFilteredBacklog(),activeTotal=all.length,overdue=all.filter(item=>item.days!==null&&item.days>=3).length,noDate=all.filter(item=>item.days===null).length,returned=all.filter(item=>item.returnedToBase).length,volumes=all.reduce((sum,item)=>sum+volumeCount(item.order),0);
+  byId('backlogTotal').textContent=activeTotal.toLocaleString('pt-BR');byId('backlogVolumes').textContent=`${volumes.toLocaleString('pt-BR')} volumes`;byId('backlogOverdue').textContent=overdue.toLocaleString('pt-BR');byId('backlogOverduePct').textContent=`${activeTotal?Math.round(overdue/activeTotal*100):0}% do backlog · limite 3 dias`;byId('backlogNoMovement').textContent=noDate.toLocaleString('pt-BR');byId('backlogFailedReturns').textContent=returned.toLocaleString('pt-BR');byId('backlogNavCount').textContent=activeTotal.toLocaleString('pt-BR');
+  setBacklogOptions('backlogShipperFilter',uniqueSorted(all.map(item=>item.order.shipper)),'Todos');setBacklogOptions('backlogCourierFilter',uniqueSorted(all.map(item=>item.responsible)),'Todos');setBacklogOptions('backlogReasonFilter',uniqueSorted(all.flatMap(item=>item.reasons.map(reason=>reason.reason))),'Todos os motivos');
+  const pageCount=Math.max(1,Math.ceil(items.length/100));backlogPage=Math.min(backlogPage,pageCount);renderBacklogChart(items);renderBacklogInsights(all);renderBacklogList(items);
+  const group=byId('backlogGroupBy').value,grouped=new Map();items.forEach(item=>{const label=backlogGroupLabel(item,group);if(!grouped.has(label))grouped.set(label,[]);grouped.get(label).push(item);});
+  byId('backlogFilterSummary').textContent=`${items.length.toLocaleString('pt-BR')} de ${activeTotal.toLocaleString('pt-BR')} pedidos · ${grouped.size} grupo(s) · fila local por base.`;
+  byId('backlogBatchCount').textContent=(store.backlogActions||[]).filter(eventIsToday).length;
+  if(currentBacklogSelection&&!items.some(item=>item.order.id===currentBacklogSelection))currentBacklogSelection='';
+  if(currentBacklogSelection)renderBacklogDetail(currentBacklogSelection,items.find(item=>item.order.id===currentBacklogSelection)||all.find(item=>item.order.id===currentBacklogSelection));else if(items.length)renderBacklogDetail(items[0].order.id,items[0]);else clearBacklogDetail();
+}
+function renderBacklogChart(items){
+  const buckets=[['0-2','0–2'],['3','3'],['4','4'],['5','5'],['6','6'],['7','7'],['8','8'],['9','9'],['10','10'],['gt10','>10'],['unknown','Sem data']];
+  const counts=new Map(buckets.map(([key])=>[key,0]));items.forEach(item=>counts.set(item.retention,(counts.get(item.retention)||0)+1));const max=Math.max(1,...counts.values());
+  byId('backlogChart').innerHTML=buckets.map(([key,label])=>{const count=counts.get(key)||0,height=count?Math.max(7,Math.round(count/max*105)):3;return `<div class="retention-bar ${key==='gt10'||(key!=='unknown'&&key!=='0-2'&&Number(key)>=3)?'danger':''}" title="${escapeHtml(label)} dias: ${count} pedidos"><b>${count}</b><i style="height:${height}px"></i><small>${escapeHtml(label)}</small></div>`;}).join('');
+}
+function renderBacklogInsights(all){
+  const over3=all.filter(item=>item.days!==null&&item.days>=3).length,over10=all.filter(item=>item.days!==null&&item.days>10).length,multi=all.filter(item=>item.failureCount>=2).length,waitingCourier=all.filter(item=>item.action==='courier').length;
+  const cards=[{icon:'!',title:`${over10} peças · mais de 10 dias sem movimentação`,note:'Verifique endereço e permanência antes de redistribuir.',filter:'gt10',type:'danger'},{icon:'↻',title:`${multi} peças · duas ou três tentativas frustradas`,note:'Agrupe por motivo e confira as próximas ações.',reason:true,type:'warn'},{icon:'↗',title:`${waitingCourier} peças · encaminhamento para entregador`,note:'Separe por responsável e rota para a próxima saída.',action:'courier',type:'ok'},{icon:'3',title:`${over3} peças · já passaram do limite de 3 dias`,note:'Priorize primeiro as mais antigas e sem evento recente.',filter:'gt3',type:'danger'}];
+  byId('backlogInsights').innerHTML=cards.map(card=>`<article class="backlog-insight ${card.type}"><i>${card.icon}</i><div><b>${escapeHtml(card.title)}</b><small>${escapeHtml(card.note)}</small></div><button onclick="${card.filter?`setBacklogFilter('retention','${card.filter}')`:card.action?`setBacklogFilter('action','${card.action}')`:card.reason?`setBacklogFilter('reason','all')`:'showScreen(\'backlog\')'}">${card.reason?'Ver motivos':'Abrir fila'} →</button></article>`).join('');
+}
+let backlogPage=1;
+function setBacklogPage(page){backlogPage=Math.max(1,Number(page)||1);renderBacklogList(getFilteredBacklog());}
+function renderBacklogList(items){
+  const pageCount=Math.max(1,Math.ceil(items.length/100)),start=(backlogPage-1)*100,visible=items.slice(start,start+100);
+  byId('backlogListMeta').textContent=items.length?`Exibindo ${start+1}–${Math.min(start+100,items.length)} de ${items.length.toLocaleString('pt-BR')} peça(s) · QR e detalhes aparecem no computador.`:'Nenhuma peça corresponde aos filtros.';
+  byId('backlogPagination').innerHTML=items.length>100?`<button class="button secondary compact" ${backlogPage<=1?'disabled':''} onclick="setBacklogPage(${backlogPage-1})">← Anterior</button><span>Página ${backlogPage} de ${pageCount}</span><button class="button secondary compact" ${backlogPage>=pageCount?'disabled':''} onclick="setBacklogPage(${backlogPage+1})">Próxima →</button>`:'';
+  if(!items.length){byId('backlogList').innerHTML='<div class="backlog-empty">Não há peças nesta seleção. Limpe os filtros ou sincronize/importa a planilha consolidada.</div>';return;}
+  const head='<div class="backlog-row header"><span>PEDIDO / ÚLTIMO BIPE</span><span>RETENÇÃO</span><span>PREVISÃO / BASE</span><span>EMBARCADOR / MOTIVO</span><span class="backlog-driver-cell">RESPONSÁVEL</span><span>AÇÃO</span><span></span></div>',group=byId('backlogGroupBy').value,groups=new Map();visible.forEach(item=>{const key=backlogGroupLabel(item,group);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);});
+  const rows=[...groups.entries()].map(([label,groupItems])=>`<section class="backlog-group"><div class="backlog-group-heading"><b>${escapeHtml(label)}</b><span>${groupItems.length} ${groupItems.length===1?'peça':'peças'}</span></div>${groupItems.map(item=>{const order=item.order,selected=currentBacklogSelection===order.id,reason=item.reasons.length?`${item.reasons.length} tentativa(s) · ${item.reasons.at(-1).reason}`:'Sem falha registrada',ageClass=item.days===null?'':item.days>10?'danger':item.days>=3?'warn':'ok',actionClass=item.action==='return'?'return':'';return `<article class="backlog-row ${selected?'selected':''}" onclick="selectBacklogOrder('${safeAttr(order.id)}')"><div class="backlog-row-main"><b>${escapeHtml(order.id)} · ${escapeHtml(order.name||'Destinatário não informado')}</b><small>Último bipe: ${escapeHtml(item.status)} · ${escapeHtml(displayDate(item.lastActivity))}${order.city?' · '+escapeHtml(order.city):''}</small></div><div class="backlog-age-cell"><span class="retention-pill ${ageClass}">${escapeHtml(item.retentionText)}</span><small>na base: ${item.baseDays===null?'sem data':`${item.baseDays} dia(s)`}</small></div><div class="backlog-cell backlog-date-cell">Prev. ${escapeHtml(displayDate(item.forecast))}<small>Chegada: ${escapeHtml(displayDate(item.baseArrival))}</small></div><div class="backlog-cell backlog-shipper-cell">${escapeHtml(order.shipper||'Embarcador não informado')}<small class="backlog-reason-mobile">${escapeHtml(reason)}</small></div><div class="backlog-cell backlog-reason-cell">${escapeHtml(reason)}</div><div class="backlog-cell backlog-driver-cell">${escapeHtml(item.responsible||'Sem responsável')}<small>${item.returnedToBase?'Saiu e voltou à base':escapeHtml(item.status)}</small></div><div class="backlog-action-cell"><button class="backlog-action-button ${actionClass}" onclick="event.stopPropagation();selectBacklogOrder('${safeAttr(order.id)}')">${escapeHtml(item.actionLabel)}</button></div></article>`;}).join('')}</section>`).join('');
+  byId('backlogList').innerHTML=head+rows;
+}
+let currentBacklogSelection='';let backlogQrCache='';
+function selectBacklogOrder(code){currentBacklogSelection=code;const item=currentBacklog().find(entry=>entry.order.id===code);if(item)renderBacklogDetail(code,item);renderBacklogList(getFilteredBacklog());}
+function clearBacklogDetail(){currentBacklogSelection='';byId('backlogDetailCode').textContent='Selecione uma peça';byId('backlogDetailInfo').textContent='Os dados e o código QR aparecem aqui ao selecionar um pedido.';byId('backlogQr').innerHTML='';byId('backlogDetailAction').innerHTML='';}
+function renderBacklogDetail(code,item){
+  if(!item){clearBacklogDetail();return;}currentBacklogSelection=code;const order=item.order;
+  byId('backlogDetailCode').textContent=order.id;byId('backlogDetailInfo').innerHTML=`<b>Último bipe:</b> ${escapeHtml(item.status)}<br><b>Destinatário:</b> ${escapeHtml(order.name||'Não informado')}<br><b>Entregador:</b> ${escapeHtml(item.responsible||'Não identificado')}<br><b>Última base:</b> ${escapeHtml(order.lastBase||order.city||'Não informada')}<br><b>Chegada à base:</b> ${escapeHtml(displayDate(item.baseArrival))}<br><b>Conteúdo:</b> ${escapeHtml(order.content||'Não informado')}<br><b>Falhas:</b> ${item.reasons.length?escapeHtml(item.reasons.map(reason=>`${reason.attempt}ª: ${reason.reason}`).join(' · ')):'Nenhuma registrada'}<br><b>Tempo sem movimentação:</b> ${escapeHtml(item.retentionText)}`;
+  if(window.matchMedia('(min-width: 761px)').matches){if(backlogQrCache!==code){byId('backlogQr').innerHTML=makeQrSvg(code);backlogQrCache=code;}}else{byId('backlogQr').innerHTML='';backlogQrCache='';}
+  byId('backlogDetailAction').innerHTML=`<b>${escapeHtml(item.actionLabel)}</b><small>${escapeHtml(item.actionWhy)}${item.returnedToBase?' A planilha mostra retorno à base após uma tentativa frustrada.':''}</small><button class="button primary" onclick="queueBacklogOrder('${safeAttr(code)}')">${item.action==='return'?'Confirmar revisão e avançar':'Adicionar à fila e próximo'}</button>`;
+}
+function setBacklogFilter(type,value){if(type==='action')byId('backlogActionFilter').value=value;else if(type==='reason'){byId('backlogReasonFilter').value=value;byId('backlogGroupBy').value='reason';}else byId('backlogRetentionFilter').value=value;renderBacklog();}
+function resetBacklogFilters(){['backlogSearch','backlogDateFrom','backlogDateTo'].forEach(id=>byId(id).value='');['backlogDateBasis','backlogRetentionFilter','backlogShipperFilter','backlogCourierFilter','backlogReasonFilter','backlogActionFilter','backlogGroupBy'].forEach(id=>byId(id).value=id==='backlogDateBasis'?'last':id==='backlogGroupBy'?'retention':'all');renderBacklog();}
+function focusBacklogScanner(){showScreen('backlog');setTimeout(()=>byId('backlogScanInput')?.focus({preventScroll:true}),30);}
+function scanBacklogCode(code){code=cleanCode(code);if(!code)return;const item=currentBacklog().find(entry=>entry.order.id===code);
+  if(!item){const known=store.orders[code];byId('backlogScanFeedback').textContent=known?`${code}: pedido existe, mas já está finalizado ou fora do backlog ativo.`:`${code}: código não encontrado na base ativa.`;byId('backlogScanFeedback').classList.add('error');byId('backlogCurrentItem').classList.add('hidden');playTone(260,.2);}
+  else{selectBacklogOrder(code);const panel=byId('backlogCurrentItem');panel.classList.remove('hidden');panel.innerHTML=`<div><strong>${escapeHtml(item.order.id)} · ${escapeHtml(item.actionLabel)}</strong><small>Último bipe: ${escapeHtml(item.status)} · ${escapeHtml(item.retentionText)} sem movimento · ${item.reasons.length?escapeHtml(item.reasons.at(-1).reason):'sem motivo de falha registrado'}</small></div><button class="backlog-action-button ${item.action==='return'?'return':''}" onclick="queueBacklogOrder('${safeAttr(item.order.id)}')">${item.action==='return'?'Confirmar e próximo':'Direcionar e próximo'}</button>`;byId('backlogScanFeedback').textContent=`Peça localizada · última base ${item.order.lastBase||item.order.city||'não informada'} · ${item.responsible||'sem entregador informado'}.`;byId('backlogScanFeedback').classList.remove('error');playTone(920,.08);if(audioUnlocked&&store.settings.feedback==='voice')speak(`${item.actionLabel}. ${item.retentionText} sem movimentação.`);}
+  byId('backlogScanInput').value='';setTimeout(()=>byId('backlogScanInput')?.focus({preventScroll:true}),30);
+}
+function backlogManualScan(){scanBacklogCode(byId('backlogScanInput').value);}
+function queueBacklogOrder(code){
+  const item=currentBacklog().find(entry=>entry.order.id===code);if(!item){toast('Esta peça não está mais no backlog ativo.','error');renderBacklog();return;}
+  store.backlogActions ||= [];store.backlogActions.unshift({code:item.order.id,name:item.order.name||'',action:item.action,actionLabel:item.actionLabel,destination:item.route?.name||item.order.city||'',lastBip:item.status,retention:item.retentionText,time:new Date().toISOString(),confirmed:true});if(store.backlogActions.length>2000)store.backlogActions.length=2000;
+  persist();currentBacklogSelection='';byId('backlogCurrentItem').classList.add('hidden');byId('backlogScanFeedback').textContent=`${item.order.id} adicionado à fila “${item.actionLabel}”. Pronto para a próxima peça.`;byId('backlogScanFeedback').classList.remove('error');setTimeout(()=>byId('backlogScanInput')?.focus({preventScroll:true}),30);
+}
+function exportBacklogCsv(){
+  const items=getFilteredBacklog();if(!items.length){toast('Não há peças nesta seleção para exportar.');return;}const quote=value=>'"'+String(value??'').replace(/"/g,'""')+'"';const headers=['codigo','destinatario','cidade','embarcador','ultimo_bipe','ultima_operacao','dias_sem_movimentacao','chegada_base','data_prevista','entregador','tentativas_falhas','motivos','retorno_a_base','acao_sugerida'];
+  const lines=[headers.map(quote).join(';'),...items.map(item=>[item.order.id,item.order.name,item.order.city,item.order.shipper,item.status,item.lastActivity?.toISOString()||'',item.days===null?'':item.days,item.baseArrival?.toISOString()||'',item.forecast?.toISOString()||'',item.responsible,item.failureCount,item.reasons.map(reason=>`${reason.attempt}ª: ${reason.reason}`).join(' | '),item.returnedToBase?'sim':'não',item.actionLabel].map(quote).join(';'))];downloadText(`fast-maia-backlog-${new Date().toISOString().slice(0,10)}.csv`,'\ufeff'+lines.join('\r\n'),'text/csv;charset=utf-8');
+}
+function makeQrSvg(text){
+  const data=[...new TextEncoder().encode(String(text))];let version=1;const layouts=[[19,7],[34,10],[55,15],[80,20],[108,26]];while(version<=layouts.length&&data.length>(version===1?17:version===2?32:version===3?53:version===4?78:106))version++;if(version>5)return'<small>JMS longo demais para o QR offline</small>';
+  const [dataCount,eccCount]=layouts[version-1],bits=[];function put(value,length){for(let i=length-1;i>=0;i--)bits.push((value>>>i)&1);}put(4,4);put(data.length,8);data.forEach(byte=>put(byte,8));for(let i=0;i<Math.min(4,dataCount*8-bits.length);i++)bits.push(0);while(bits.length%8)bits.push(0);const codewords=[];for(let i=0;i<bits.length;i+=8){let byte=0;for(let j=0;j<8;j++)byte=(byte<<1)|(bits[i+j]||0);codewords.push(byte);}let pad=0;while(codewords.length<dataCount)codewords.push(pad++%2?0x11:0xec);
+  const exp=Array(512),log=Array(256);let x=1;for(let i=0;i<255;i++){exp[i]=x;log[x]=i;x<<=1;if(x&0x100)x^=0x11d;}for(let i=255;i<512;i++)exp[i]=exp[i-255];const mul=(a,b)=>!a||!b?0:exp[log[a]+log[b]];let generator=[1];for(let i=0;i<eccCount;i++){const next=Array(generator.length+1).fill(0);generator.forEach((coefficient,index)=>{next[index]^=coefficient;next[index+1]^=mul(coefficient,exp[i]);});generator=next;}const remainder=Array(eccCount).fill(0);for(const byte of codewords){const factor=byte^remainder.shift();remainder.push(0);for(let i=0;i<eccCount;i++)remainder[i]^=mul(generator[i+1],factor);}const stream=[...codewords,...remainder];
+  const size=17+version*4,matrix=Array.from({length:size},()=>Array(size).fill(false)),reserved=Array.from({length:size},()=>Array(size).fill(false));function set(x,y,dark){if(x>=0&&x<size&&y>=0&&y<size){matrix[y][x]=!!dark;reserved[y][x]=true;}}function finder(cx,cy){for(let dy=-1;dy<=7;dy++)for(let dx=-1;dx<=7;dx++){const xx=cx+dx,yy=cy+dy;if(xx<0||xx>=size||yy<0||yy>=size)continue;const dark=dx>=0&&dx<=6&&dy>=0&&dy<=6&&(dx===0||dx===6||dy===0||dy===6||(dx>=2&&dx<=4&&dy>=2&&dy<=4));set(xx,yy,dark);}}
+  finder(0,0);finder(size-7,0);finder(0,size-7);for(let i=8;i<size-8;i++){set(i,6,i%2===0);set(6,i,i%2===0);}if(version>=2){const c=size-7;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(c+dx,c+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1);}
+  const format=(1<<3),bch=format<<10;let rem=bch;for(let bit=14;bit>=10;bit--)if((rem>>>bit)&1)rem^=0x537<<(bit-10);const formatBits=((format<<10)|rem)^0x5412;for(let i=0;i<15;i++){const dark=((formatBits>>>i)&1)!==0;let fx,fy;if(i<6){fx=8;fy=i;}else if(i<8){fx=8;fy=i+1;}else if(i===8){fx=7;fy=8;}else{fx=14-i;fy=8;}set(fx,fy,dark);if(i<8)set(size-1-i,8,dark);else set(8,size-15+i,dark);}set(8,size-8,true);
+  let bitIndex=0,up=true;for(let right=size-1;right>=1;right-=2){if(right===6)right=5;for(let vert=0;vert<size;vert++){const y=up?size-1-vert:vert;for(let j=0;j<2;j++){const xx=right-j;if(reserved[y][xx])continue;let dark=bitIndex<stream.length*8?((stream[Math.floor(bitIndex/8)]>>>(7-bitIndex%8))&1)!==0:false;bitIndex++;if((xx+y)%2===0)dark=!dark;matrix[y][xx]=dark;}}up=!up;}
+  let path='';for(let y=0;y<size;y++)for(let xx=0;xx<size;xx++)if(matrix[y][xx])path+=`M${xx+4} ${y+4}h1v1h-1z`;const total=size+8;return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" role="img" aria-label="QR Code JMS ${escapeHtml(text)}"><rect width="${total}" height="${total}" fill="#fff"/><path d="${path}" fill="#09090b"/></svg>`;
+}
+function renderAll(){renderHeader();renderOverview();renderSession();renderLoadBoard();renderLocationBoard();renderRouteRules();renderCustomers();renderHistory();renderStorageInfo();renderBacklog();}
 function renderHeader(){
   const orderCount=Object.keys(store.orders).length,hasBase=orderCount>0;byId('baseStatus').textContent=store.hasUserBase?`${orderCount} pedidos na base`:`Base de demonstração · ${orderCount} exemplos`;byId('baseDot').classList.toggle('online',hasBase);byId('baseCountPill').textContent=`${orderCount} pedidos`;
   const online=navigator.onLine;byId('networkDot').className=online?'online':'offline';byId('networkLabel').textContent=online?'Conectado':'Offline';byId('footerSync').textContent=online?'Dados locais disponíveis':'Offline · usando base local';
@@ -245,6 +388,9 @@ function focusScanner(){showScreen('reader');setTimeout(()=>byId('scanInput').fo
 function refocusScanner(){if(byId('screen-reader').classList.contains('active'))byId('scanInput').focus({preventScroll:true});}
 byId('scanInput').addEventListener('keydown',event=>{
   if((event.key==='Enter'||event.key==='Tab')&&byId('scanInput').value.trim()){event.preventDefault();recordScan(byId('scanInput').value,'hid');}
+});
+byId('backlogScanInput').addEventListener('keydown',event=>{
+  if((event.key==='Enter'||event.key==='Tab')&&byId('backlogScanInput').value.trim()){event.preventDefault();scanBacklogCode(byId('backlogScanInput').value);}
 });
 async function toggleCamera(){
   if(cameraStream){stopCamera();return;}
