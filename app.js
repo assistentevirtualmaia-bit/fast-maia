@@ -156,7 +156,7 @@ function updateOrders(rows,replace=false){
 }
 async function importBaseFile(input){
   const file=input.files?.[0];if(!file)return;
-  try{byId('fileStatus').textContent='Lendo arquivo…';const rows=await readFileRows(file),count=updateOrders(rows,true);byId('fileStatus').textContent=`${count} pedidos importados de ${file.name}.`;toast(`Base atualizada: ${count} pedidos.`,'success');}
+  try{byId('fileStatus').textContent='Lendo arquivo…';const rows=await readFileRows(file),count=updateOrders(rows,true),backlogCount=currentBacklog().length,overdueCount=currentBacklog().filter(item=>item.days!==null&&item.days>=3).length;byId('fileStatus').textContent=`${count} pedidos importados · ${backlogCount} no backlog (${overdueCount} com 3+ dias). ${file.name}`;toast(`Base atualizada: ${count} pedidos · ${backlogCount} no backlog.`,'success');}
   catch(error){byId('fileStatus').textContent=error.message||'Falha ao ler arquivo.';toast(error.message||'Falha ao ler arquivo.','error');}
   input.value='';
 }
@@ -216,7 +216,13 @@ function backlogModel(order){
   const candidates=[baseArrival,...attemptRows.map(attempt=>attempt.date),parseSheetDate(order.departureDate)].filter(Boolean).sort((a,b)=>b-a);
   const lastActivity=latestOperation||candidates[0]||null,days=daysSince(lastActivity),baseDays=daysSince(baseArrival),status=order.lastBip||order.genericStatus||'Status de bipe não informado';
   const finalNorm=norm(order.finalType),statusNorm=norm(status),failureCount=attemptRows.filter(attempt=>attempt.reason).length;
-  const closed=!!delivery||!!returnDate||/(entregue|devolvido|devolucao concluida|finalizado com entrega)/.test(finalNorm)||/(^|\b)entregue(\b|$)/.test(statusNorm);
+  // The delivery/return columns are historical events in the consolidated report.
+  // They can be populated even when a later scan puts the parcel back in the base
+  // backlog. Close only on an explicit terminal result from the finalization or
+  // latest-scan fields; use a delivery timestamp only for older rows with no status.
+  const deliveredNow=/(^|\b)(entregue|entrega realizada|entrega concluida|delivered|delivery completed)(\b|$)/.test(statusNorm);
+  const finalDelivery=/(entregue|entrega realizada|entrega concluida|delivered|delivery completed|devolucao concluida|devolvido ao remetente|retorno concluido|return completed)/.test(finalNorm);
+  const closed=deliveredNow||finalDelivery||(!statusNorm&&!finalNorm&&!!delivery);
   const failedAt=attemptRows.filter(attempt=>attempt.reason).map(attempt=>attempt.date).filter(Boolean).sort((a,b)=>b-a)[0]||null;
   const returnedToBase=failureCount>0&&((baseArrival&&failedAt&&baseArrival>failedAt)||/(retorn|recebido na base|chegou na base|transferido para base)/.test(statusNorm));
   const route=matchRoute(order),responsible=order.courier||route?.courier||'';
