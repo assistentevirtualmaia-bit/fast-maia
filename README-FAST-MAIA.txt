@@ -65,6 +65,7 @@ BACKLOG E REBIPAGEM
 - Filtre por período e campo de data, faixa de retenção, embarcador, entregador, motivo e ação. A busca inclui JMS, destinatário, endereço e conteúdo. A lista pode agrupar por retenção, chegada, previsão, embarcador, entregador, motivo, ação ou município, e pode ser exportada em CSV.
 - “Preparar rebipagem” aceita leitor HID/teclado com Enter ou Tab. A tela mostra o último bipe e sugere base, entregador ou devolução para validação. “Próxima ocorrência” avança pela sequência filtrada para que o operador consulte e leia o JMS no sistema da transportadora. O FAST MAIA não registra nem altera o status do JMS; a bipagem e a movimentação oficial são feitas no sistema da transportadora.
 - O detalhe selecionado mostra um QR gerado localmente com o número JMS somente em telas de computador. O QR fica oculto e não é gerado no layout móvel. Devoluções aparecem como sugestão e precisam de validação humana.
+- Para conectar um celular como leitor remoto, publique o `fast-maia-reader-worker.js` com o `fast-maia-reader-wrangler.toml` no Cloudflare e informe o endereço HTTPS em Ajustes → Leitor remoto. O passo a passo está em `README-LEITOR-REMOTO.txt`. O pareamento por QR dura 10 minutos e encaminha somente códigos JMS para o PC. A bipagem oficial continua no sistema da transportadora.
 
 SEGURANÇA E DADOS
 - O app estático não recebe dados em um servidor próprio. Pedidos, rotas, voz e histórico ficam no armazenamento local de cada navegador.
