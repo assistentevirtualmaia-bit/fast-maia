@@ -63,7 +63,7 @@ BACKLOG E REBIPAGEM
 - O menu Backlog lê `Status último bipe`, `Horário da última operação`, chegada à base destino, data prevista, `Nome do cliente de envio`, `Responsável pela entrega` e os três horários/motivos de falha de entrega.
 - O gráfico separa 0–2 dias, 3, 4, 5, 6, 7, 8, 9, 10, mais de 10 dias e sem data. A retenção sem movimento vem da última operação; o tempo na base usa a chegada registrada.
 - Filtre por período e campo de data, faixa de retenção, embarcador, entregador, motivo e ação. A busca inclui JMS, destinatário, endereço e conteúdo. A lista pode agrupar por retenção, chegada, previsão, embarcador, entregador, motivo, ação ou município, e pode ser exportada em CSV.
-- “Preparar rebipagem” aceita leitor HID/teclado com Enter ou Tab. A tela mostra o último bipe e sugere base, entregador ou devolução para validação. A ação confirmada entra numa fila local deste navegador; ela não altera a planilha nem registra uma movimentação oficial no sistema da transportadora.
+- “Preparar rebipagem” aceita leitor HID/teclado com Enter ou Tab. A tela mostra o último bipe e sugere base, entregador ou devolução para validação. “Próxima ocorrência” avança pela sequência filtrada para que o operador consulte e leia o JMS no sistema da transportadora. O FAST MAIA não registra nem altera o status do JMS; a bipagem e a movimentação oficial são feitas no sistema da transportadora.
 - O detalhe selecionado mostra um QR gerado localmente com o número JMS somente em telas de computador. O QR fica oculto e não é gerado no layout móvel. Devoluções aparecem como sugestão e precisam de validação humana.
 
 SEGURANÇA E DADOS
