@@ -361,8 +361,9 @@ async function startRemoteReaderPairing(){
   try{
     const session=await remoteBridgeCall(endpoint,'create');if(!/^[a-f0-9]{32}$/i.test(session.ticket||''))throw new Error('O Apps Script retornou uma sessão inválida.');
     await remoteBridgeCall(endpoint,'join',{ticket:session.ticket,role:'desktop'});remoteDesktopTicket=session.ticket;remoteDesktopScanCursor=0;
-    const pairUrl=new URL(location.href);pairUrl.search='';pairUrl.hash='';pairUrl.searchParams.set('m','l');pairUrl.searchParams.set('t',session.ticket);pairUrl.searchParams.set('e',endpoint);
-    byId('remotePairQr').innerHTML=makeQrSvg(pairUrl.toString());status.textContent='QR pronto · leia com a câmera do celular para conectar.';
+    const pairUrl=new URL(location.href);pairUrl.search='';pairUrl.hash='';pairUrl.searchParams.set('m','l');pairUrl.searchParams.set('t',session.ticket);
+    const qrSvg=makeQrSvg(pairUrl.toString());if(!qrSvg.startsWith('<svg'))throw new Error('O endereço do pareamento não coube no QR. Confira a URL padrão do Apps Script.');
+    byId('remotePairQr').innerHTML=qrSvg;status.textContent='QR pronto · leia com a câmera do celular para conectar.';
     clearInterval(remoteDesktopPollTimer);remoteDesktopPollTimer=setInterval(pollRemoteDesktopScans,900);
   }catch(error){status.textContent=`Não foi possível iniciar o leitor remoto. ${error.message||'Verifique a configuração e a rede.'}`;}
 }
