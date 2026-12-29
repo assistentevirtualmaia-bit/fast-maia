@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FAST MAIA relay</title></head>
+<body>
+<script>
+(() => {
+  'use strict';
+  const APP_ORIGIN = 'https://assistentevirtualmaia-bit.github.io';
+  let parentOrigin = '';
+  let bridgeNonce = '';
+
+  function reply(requestId, result, error) {
+    if (!parentOrigin || !bridgeNonce) return;
+    window.parent.postMessage({
+      source: 'fastmaia-apps-script-relay', nonce: bridgeNonce, requestId,
+      result: error ? null : result, error: error ? String(error.message || error) : ''
+    }, parentOrigin);
+  }
+
+  function invoke(message) {
+    const runner = google.script.run
+      .withSuccessHandler(result => reply(message.requestId, result, ''))
+      .withFailureHandler(error => reply(message.requestId, null, error));
+    const payload = message.payload || {};
+    const calls = {
+      create: () => runner.relayCreateSession(),
+      join: () => runner.relayJoinSession(payload.ticket, payload.role),
+      scan: () => runner.relayPushScan(payload.ticket, payload.code),
+      pollScans: () => runner.relayPollScans(payload.ticket, payload.after),
+      ack: () => runner.relayAckScan(payload.ticket, payload.seq, payload.found),
+      pollAcks: () => runner.relayPollAcks(payload.ticket, payload.after),
+      close: () => runner.relayCloseSession(payload.ticket)
+    };
+    if (!calls[message.operation]) return reply(message.requestId, null, 'Operação inválida.');
+    calls[message.operation]();
+  }
+
+  window.addEventListener('message', event => {
+    if (event.source !== window.parent || event.origin !== APP_ORIGIN) return;
+    const message = event.data || {};
+    if (message.kind === 'fastmaia-init' && /^[a-f0-9]{32}$/i.test(message.nonce || '')) {
+      parentOrigin = event.origin;
+      bridgeNonce = message.nonce;
+      window.parent.postMessage({ source: 'fastmaia-apps-script-relay', kind: 'ready', nonce: bridgeNonce }, parentOrigin);
+      return;
+    }
+    if (message.kind === 'fastmaia-call' && message.nonce === bridgeNonce && /^[a-z0-9-]{1,64}$/i.test(message.requestId || '')) invoke(message);
+  });
+})();
+</script>
+</body>
+</html>

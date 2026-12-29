@@ -5,7 +5,7 @@ O FAST MAIA usa um Apps Script pequeno como ponte entre o telefone e o PC. Não 
 CONFIGURAÇÃO ÚNICA (na conta Google da operação)
 
 1. Entre em https://script.google.com/ com a conta Google que ficará responsável pela ponte.
-2. Crie um projeto novo. No arquivo Code.gs, substitua o conteúdo pelo arquivo fast-maia-apps-script.gs deste repositório. O arquivo Relay.html não é necessário.
+2. Crie um projeto novo. No arquivo Code.gs, substitua o conteúdo pelo arquivo fast-maia-apps-script.gs deste repositório. No editor, adicione um arquivo HTML com o nome Relay e cole nele o conteúdo de Relay.html deste repositório.
 3. Salve. Clique em Implantar → Nova implantação → Aplicativo da web.
 4. Em Executar como, selecione sua conta. Em Quem pode acessar, selecione Qualquer pessoa. Essa permissão é necessária para o telefone e o PC usarem o serviço sem login; o código JMS só pode ser lido com o token aleatório do QR e a sessão expira em 10 minutos.
 5. Clique em Implantar, autorize o Apps Script quando o Google pedir e copie a URL que termina em /exec.

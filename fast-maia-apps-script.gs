@@ -9,8 +9,9 @@ const FAST_MAIA_SESSION_TTL_MS = 10 * 60 * 1000;
 const FAST_MAIA_MAX_ACTIVE_SESSIONS = 20;
 
 function doGet(e) {
-  const nonce = String(e && e.parameter && e.parameter.nonce || '');
-  return relayScriptReply_({ source: 'fastmaia-apps-script-relay', kind: 'ready', nonce });
+  return HtmlService.createHtmlOutputFromFile('Relay')
+    .setTitle('FAST MAIA · ponte temporária de códigos JMS')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
 function doPost(e) {
