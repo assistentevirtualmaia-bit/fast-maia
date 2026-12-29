@@ -49,10 +49,10 @@ Os campos aceitos em `CADASTRO_BASES` são `id_base`, `nome_base`, `nome_aplicat
 PUBLICAÇÃO HTTPS GRATUITA — GITHUB PAGES
 1. Crie um repositório no GitHub e envie todos os arquivos/pastas acima para a raiz do repositório.
 2. Abra Settings > Pages. Em Build and deployment, escolha Deploy from a branch, selecione `main` e a pasta `/ (root)`, e salve.
-3. Aguarde o endereço `https://SEU-USUARIO.github.io/NOME-DO-REPOSITORIO/` aparecer na área Pages e abra-o no celular.
+3. Aguarde a publicação e abra `https://assistentevirtualmaia-bit.github.io/fast-maia/` no celular.
 4. No Android/Chrome, abra o menu do navegador e escolha “Instalar app” ou “Adicionar à tela inicial”. No iPhone/Safari, use Compartilhar > Adicionar à Tela de Início.
 5. A primeira abertura HTTPS instala o Service Worker. Depois disso o shell do app abre offline; CEP e Google Sheets precisam de rede para buscar dados novos.
-6. Compartilhe `https://SEU-USUARIO.github.io/NOME-DO-REPOSITORIO/operacao.html` com a equipe para abrir diretamente a interface de bipagem.
+6. Compartilhe `https://assistentevirtualmaia-bit.github.io/fast-maia/operacao.html` com a equipe para abrir diretamente a interface de bipagem.
 
 LIMITES DE DISPOSITIVO
 - A câmera usa BarcodeDetector nativo e lê QR Code, EAN-13, Code 128 e Code 39 quando o navegador oferece esses formatos. Chrome/Edge atual em HTTPS é a opção recomendada.
@@ -65,7 +65,7 @@ BACKLOG E REBIPAGEM
 - Filtre por período e campo de data, faixa de retenção, embarcador, entregador, motivo e ação. A busca inclui JMS, destinatário, endereço e conteúdo. A lista pode agrupar por retenção, chegada, previsão, embarcador, entregador, motivo, ação ou município, e pode ser exportada em CSV.
 - “Preparar rebipagem” aceita leitor HID/teclado com Enter ou Tab. A tela mostra o último bipe e sugere base, entregador ou devolução para validação. “Próxima ocorrência” avança pela sequência filtrada para que o operador consulte e leia o JMS no sistema da transportadora. O FAST MAIA não registra nem altera o status do JMS; a bipagem e a movimentação oficial são feitas no sistema da transportadora.
 - O detalhe selecionado mostra um QR gerado localmente com o número JMS somente em telas de computador. O QR fica oculto e não é gerado no layout móvel. Devoluções aparecem como sugestão e precisam de validação humana.
-- Para conectar um celular como leitor remoto, publique o `fast-maia-reader-worker.js` com o `fast-maia-reader-wrangler.toml` no Cloudflare e informe o endereço HTTPS em Ajustes → Leitor remoto. O passo a passo está em `README-LEITOR-REMOTO.txt`. O pareamento por QR dura 10 minutos e encaminha somente códigos JMS para o PC. A bipagem oficial continua no sistema da transportadora.
+- Para conectar um celular como leitor remoto, use `fast-maia-apps-script.gs` como ponte temporária no Google Apps Script e informe a URL `/exec` em Configurações → Leitor remoto pelo Google. `Relay.html` não é necessário. Os pedidos continuam vindo da planilha Google configurada na tela Base. O passo a passo está em `README-LEITOR-REMOTO.txt`. O pareamento por QR dura 10 minutos e encaminha somente códigos JMS para o PC. A bipagem oficial continua no sistema da transportadora.
 
 SEGURANÇA E DADOS
 - O app estático não recebe dados em um servidor próprio. Pedidos, rotas, voz e histórico ficam no armazenamento local de cada navegador.

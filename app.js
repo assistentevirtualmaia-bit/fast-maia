@@ -6,7 +6,7 @@ const ACTIVE_BASE_ID = INITIAL_PARAMS.get('base') || (INITIAL_PARAMS.get('modo')
 const STORE_KEY = ACTIVE_BASE_ID === 'local' ? 'fastmaia-pwa-v1' : `fastmaia-pwa-v1:${encodeURIComponent(ACTIVE_BASE_ID)}`;
 const LEGACY_KEY = 'fastmaia-v1';
 const OPERATOR_MODE = new URLSearchParams(location.search).get('modo') === 'operacao';
-const REMOTE_READER_MODE = INITIAL_PARAMS.get('modo') === 'leitor';
+const REMOTE_READER_MODE = INITIAL_PARAMS.get('modo') === 'leitor' || INITIAL_PARAMS.get('m') === 'l';
 const DUPLICATE_WINDOW_MS = 2000;
 const DEMO_ROWS = [
   {codigo:'DEMO-001',nome:'Ana Souza',etiqueta:'ROTA CENTRO · M02 · N1',fala:'Centro, módulo dois, nível um',city:'São Paulo',neighborhood:'Centro',street:'Rua da Consolação',cep:'01302000',content:'Acessório eletrônico',volume:'1'},
@@ -28,8 +28,9 @@ let audioUnlocked = false;
 let duplicateReads = new Map();
 let syncTimer = null;
 let syncBusy = false;
-let remotePairSocket=null,remotePhoneSocket=null,remoteCameraStream=null,remoteCameraDetector=null,remoteCameraActive=false,remoteLastCode='',remoteLastSentAt=0,remoteLastSeenAt=0;
+let remoteBridgeFrame=null,remoteBridgeEndpoint='',remoteBridgeNonce='',remoteBridgeReadyPromise=null,remoteBridgeReadyResolve=null,remoteBridgeRequests=new Map(),remoteDesktopTicket='',remoteDesktopScanCursor=0,remotePhoneAckCursor=0,remoteDesktopPollTimer=0,remotePhonePollTimer=0,remoteDesktopPolling=false,remotePhonePolling=false,remotePhoneConnected=false,remoteCameraStream=null,remoteCameraDetector=null,remoteCameraActive=false,remoteLastCode='',remoteLastSentAt=0,remoteLastSeenAt=0;
 const REMOTE_READER_ENDPOINT_KEY='fastmaia-reader-relay-url';
+const REMOTE_READER_DEFAULT_ENDPOINT='https://script.google.com/macros/s/AKfycbyKYq52YzjpF_rthtwuR5C7U58Rir3ycinNdJZHJJ_J0R17DdLs6-kf7XAnDRFDrzfYSQ/exec';
 
 function loadStore(){
   try {
@@ -318,53 +319,72 @@ function nextBacklogOrder(code=currentBacklogSelection){
   if(index>=items.length-1){toast('Esta é a última peça da sequência filtrada.');return;}
   const next=items[index+1];currentBacklogSelection=next.order.id;backlogPage=Math.floor((index+1)/100)+1;renderBacklogDetail(next.order.id,next);renderBacklogList(items);
 }
-function remoteReaderEndpoint(){return localGet(REMOTE_READER_ENDPOINT_KEY).trim().replace(/\/+$/,'');}
-function validRelayEndpoint(value){try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password&&!url.search&&!url.hash&&url.pathname==='/';}catch{return false;}}
+function remoteReaderEndpoint(){const saved=localGet(REMOTE_READER_ENDPOINT_KEY).trim().replace(/\/+$/,'');return validRelayEndpoint(saved)?saved:REMOTE_READER_DEFAULT_ENDPOINT;}
+function validRelayEndpoint(value){try{const url=new URL(value);return url.protocol==='https:'&&url.hostname==='script.google.com'&&!url.username&&!url.password&&!url.search&&!url.hash&&/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url.pathname);}catch{return false;}}
 function saveRemoteReaderEndpoint(){
   const value=byId('remoteReaderEndpoint').value.trim().replace(/\/+$/,'');
-  if(!validRelayEndpoint(value)){byId('remoteEndpointStatus').textContent='Use o endereço HTTPS raiz do serviço de conexão.';toast('Endereço do serviço inválido.','error');return;}
+  if(!validRelayEndpoint(value)){byId('remoteEndpointStatus').textContent='Cole o endereço publicado do Google Apps Script, terminando em /exec.';toast('Endereço do Apps Script inválido.','error');return;}
   localStorage.setItem(REMOTE_READER_ENDPOINT_KEY,value);byId('remoteEndpointStatus').textContent=`Serviço salvo neste aparelho: ${value}`;toast('Serviço do leitor remoto salvo.','success');
 }
-function createRelaySocket(endpoint,ticket,role){
-  const url=endpoint.replace(/^https:/i,'wss:')+'/api/ws';
-  return new WebSocket(url,['fastmaia.v1',`ticket.${ticket}`,`role.${role}`]);
+function remoteBridgeMessage(event){
+  const message=event.data||{};if(!remoteBridgeFrame||event.source!==remoteBridgeFrame.contentWindow||!/^https:\/\/[^/]+\.googleusercontent\.com$/.test(event.origin)||message.source!=='fastmaia-apps-script-relay'||message.nonce!==remoteBridgeNonce)return;
+  if(message.kind==='ready'){remoteBridgeReadyResolve?.();remoteBridgeReadyResolve=null;return;}
+  const pending=remoteBridgeRequests.get(message.requestId);if(!pending)return;remoteBridgeRequests.delete(message.requestId);clearTimeout(pending.timer);message.error?pending.reject(new Error(message.error)):pending.resolve(message.result);
+}
+function ensureRemoteBridge(endpoint){
+  if(remoteBridgeFrame&&remoteBridgeEndpoint===endpoint&&remoteBridgeReadyPromise)return remoteBridgeReadyPromise;
+  remoteBridgeFrame?.remove();remoteBridgeEndpoint=endpoint;remoteBridgeNonce=[...crypto.getRandomValues(new Uint8Array(16))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
+  remoteBridgeReadyPromise=new Promise((resolve,reject)=>{let timedOut=false;remoteBridgeReadyResolve=resolve;setTimeout(()=>{if(remoteBridgeReadyResolve===resolve){timedOut=true;remoteBridgeReadyResolve=null;reject(new Error('O Google Apps Script não respondeu. Confira se o app da web está publicado para acesso por link.'));}},20000);});
+  remoteBridgeFrame=document.createElement('iframe');remoteBridgeFrame.name=`fastmaia-relay-${remoteBridgeNonce}`;remoteBridgeFrame.title='Conexão segura temporária FAST MAIA';remoteBridgeFrame.setAttribute('aria-hidden','true');remoteBridgeFrame.referrerPolicy='no-referrer';remoteBridgeFrame.style.cssText='position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:-10px;bottom:-10px;border:0';const bridgeUrl=new URL(endpoint);bridgeUrl.searchParams.set('nonce',remoteBridgeNonce);remoteBridgeFrame.src=bridgeUrl.toString();document.body.append(remoteBridgeFrame);
+  return remoteBridgeReadyPromise;
+}
+async function remoteBridgeCall(endpoint,operation,payload={}){
+  await ensureRemoteBridge(endpoint);const requestId=crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{remoteBridgeRequests.delete(requestId);reject(new Error('O serviço do Google não respondeu a tempo.'));},12000);remoteBridgeRequests.set(requestId,{resolve,reject,timer});const form=document.createElement('form');form.method='POST';form.action=endpoint;form.target=remoteBridgeFrame.name;form.hidden=true;const fields={nonce:remoteBridgeNonce,requestId,operation,...payload};for(const [name,value] of Object.entries(fields)){const input=document.createElement('input');input.type='hidden';input.name=name;input.value=String(value??'');form.append(input);}document.body.append(form);form.submit();form.remove();});
 }
 async function startRemoteReaderPairing(){
   const modal=byId('remotePairModal'),status=byId('remotePairStatus');modal.classList.remove('hidden');status.textContent='Criando sessão temporária…';byId('remotePairQr').innerHTML='';
   const endpoint=remoteReaderEndpoint();
-  if(!endpoint){status.innerHTML='Configure o endereço do serviço em <b>Ajustes → Leitor remoto</b> e salve. A sessão ainda não foi criada.';return;}
+  if(location.protocol!=='https:'){status.textContent='Para conectar a câmera do celular, publique e abra o FAST MAIA em um endereço HTTPS. Esta página foi aberta localmente e o QR não funcionaria no celular.';return;}
+  if(!endpoint){status.innerHTML='Cole o endereço do Apps Script em <b>Ajustes → Leitor remoto</b> e salve. A sessão ainda não foi criada.';return;}
   try{
-    const response=await fetch(`${endpoint}/api/session`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',cache:'no-store'});
-    if(!response.ok)throw new Error(`O serviço respondeu ${response.status}.`);
-    const session=await response.json();if(!/^[A-Za-z0-9_-]{32}$/.test(session.ticket||''))throw new Error('O serviço retornou uma sessão inválida.');
-    const pairUrl=`${endpoint}/p/${session.ticket}`;byId('remotePairQr').innerHTML=makeQrSvg(pairUrl);status.textContent='QR pronto · abra a câmera do celular e leia para conectar.';
-    remotePairSocket?.close();remotePairSocket=createRelaySocket(endpoint,session.ticket,'desktop');
-    remotePairSocket.onopen=()=>{status.textContent='Conectado ao serviço · aguardando o celular ler o QR.';};
-    remotePairSocket.onmessage=event=>handleRemoteDesktopMessage(event.data);
-    remotePairSocket.onerror=()=>{status.textContent='Falha de conexão. Confira o endereço do serviço e a rede.';};
-    remotePairSocket.onclose=()=>{if(!modal.classList.contains('hidden'))status.textContent='Sessão encerrada ou expirada. Gere um novo QR para reconectar.';};
+    const session=await remoteBridgeCall(endpoint,'create');if(!/^[a-f0-9]{32}$/i.test(session.ticket||''))throw new Error('O Apps Script retornou uma sessão inválida.');
+    await remoteBridgeCall(endpoint,'join',{ticket:session.ticket,role:'desktop'});remoteDesktopTicket=session.ticket;remoteDesktopScanCursor=0;
+    const pairUrl=new URL(location.href);pairUrl.search='';pairUrl.hash='';pairUrl.searchParams.set('m','l');pairUrl.searchParams.set('t',session.ticket);pairUrl.searchParams.set('e',endpoint);
+    byId('remotePairQr').innerHTML=makeQrSvg(pairUrl.toString());status.textContent='QR pronto · leia com a câmera do celular para conectar.';
+    clearInterval(remoteDesktopPollTimer);remoteDesktopPollTimer=setInterval(pollRemoteDesktopScans,900);
   }catch(error){status.textContent=`Não foi possível iniciar o leitor remoto. ${error.message||'Verifique a configuração e a rede.'}`;}
 }
 function handleRemoteDesktopMessage(payload){
   let message;try{message=JSON.parse(payload);}catch{return;}
-  if(message.type==='connected'&&message.role==='phone'){byId('remotePairStatus').textContent='Celular conectado · pronto para ler códigos.';toast('Celular conectado como leitor.','success');return;}
+  if(message.type==='connected'&&message.role==='phone'){byId('remotePairStatus').textContent='Celular conectado · pronto para ler códigos.';toast('Celular conectado como leitor.','success');return false;}
   if(message.type==='scan'){
     const code=cleanCode(message.code).slice(0,80),item=currentBacklog().find(entry=>entry.order.id===code);
     if(item){showScreen('backlog');selectBacklogOrder(code);byId('backlogScanFeedback').textContent=`Código recebido do celular · ${code}. Faça a bipagem oficial no JMS.`;byId('backlogScanFeedback').classList.remove('error');toast(`Pedido ${code} exibido no computador.`,'success');}
     else{byId('remotePairStatus').textContent=`Código ${code||'vazio'} recebido, mas não está no backlog ativo da base carregada.`;toast(`O código ${code||''} não foi localizado no backlog atual.`,'error');}
-    try{remotePairSocket?.send(JSON.stringify({type:'ack',code,found:!!item}));}catch{}
+    return !!item;
   }
+  return false;
 }
-function closeRemoteReaderPairing(){remotePairSocket?.close(1000,'Sessão encerrada pelo operador');remotePairSocket=null;byId('remotePairModal').classList.add('hidden');byId('remotePairQr').innerHTML='';}
-function remotePhoneEndpoint(){const value=INITIAL_PARAMS.get('e')||'';return validRelayEndpoint(value)?value:'';}
-function connectRemoteReaderPhone(){
+async function pollRemoteDesktopScans(){
+  if(remoteDesktopPolling||!remoteDesktopTicket||byId('remotePairModal').classList.contains('hidden'))return;remoteDesktopPolling=true;
+  try{const endpoint=remoteReaderEndpoint(),result=await remoteBridgeCall(endpoint,'pollScans',{ticket:remoteDesktopTicket,after:remoteDesktopScanCursor});if(result.phone&&byId('remotePairStatus').textContent.includes('QR pronto'))byId('remotePairStatus').textContent='Celular conectado · pronto para ler códigos.';for(const item of result.items||[]){const found=handleRemoteDesktopMessage(JSON.stringify({type:'scan',code:item.code}));remoteDesktopScanCursor=item.seq;await remoteBridgeCall(endpoint,'ack',{ticket:remoteDesktopTicket,seq:item.seq,found});}}
+  catch(error){byId('remotePairStatus').textContent=`Conexão interrompida: ${error.message||'gere outro QR.'}`;clearInterval(remoteDesktopPollTimer);remoteDesktopPollTimer=0;}
+  finally{remoteDesktopPolling=false;}
+}
+async function closeRemoteReaderPairing(){clearInterval(remoteDesktopPollTimer);remoteDesktopPollTimer=0;if(remoteDesktopTicket){try{await remoteBridgeCall(remoteReaderEndpoint(),'close',{ticket:remoteDesktopTicket});}catch{}}remoteDesktopTicket='';byId('remotePairModal').classList.add('hidden');byId('remotePairQr').innerHTML='';}
+function remotePhoneEndpoint(){const value=INITIAL_PARAMS.get('e')||'';return validRelayEndpoint(value)?value:remoteReaderEndpoint();}
+async function connectRemoteReaderPhone(){
   const status=byId('remoteReaderStatus'),ticket=INITIAL_PARAMS.get('t')||'',endpoint=remotePhoneEndpoint();
   if(!/^[A-Za-z0-9_-]{32}$/.test(ticket)||!endpoint){status.textContent='QR inválido ou sessão expirada. Gere outro QR no computador.';return;}
-  remotePhoneSocket?.close();remotePhoneSocket=createRelaySocket(endpoint,ticket,'phone');
-  remotePhoneSocket.onopen=()=>{status.textContent='Celular conectado ao computador. Ative a câmera para ler.';};
-  remotePhoneSocket.onmessage=event=>{let data;try{data=JSON.parse(event.data);}catch{return;}if(data.type==='connected'&&data.role==='desktop')status.textContent='Conectado ao computador. Aponte a câmera para a etiqueta.';if(data.type==='ack')byId('remoteReaderLastScan').textContent=data.found?`Pedido ${data.code} exibido no computador.`:`Código ${data.code} recebido; não encontrado no backlog ativo.`;};
-  remotePhoneSocket.onerror=()=>{status.textContent='Não foi possível conectar. Verifique internet ou gere um novo QR no computador.';};
-  remotePhoneSocket.onclose=()=>{status.textContent='Sessão encerrada ou expirada. Gere outro QR no computador.';stopRemoteCamera();};
+  try{await remoteBridgeCall(endpoint,'join',{ticket,role:'phone'});remotePhoneConnected=true;status.textContent='Celular conectado ao computador. Ative a câmera para ler.';clearInterval(remotePhonePollTimer);remotePhonePollTimer=setInterval(pollRemotePhoneAcks,900);}
+  catch(error){status.textContent=`Não foi possível conectar: ${error.message||'gere outro QR no computador.'}`;stopRemoteCamera();}
+}
+async function pollRemotePhoneAcks(){
+  if(remotePhonePolling||!remotePhoneConnected)return;remotePhonePolling=true;
+  try{const endpoint=remotePhoneEndpoint(),ticket=INITIAL_PARAMS.get('t')||'',result=await remoteBridgeCall(endpoint,'pollAcks',{ticket,after:remotePhoneAckCursor});for(const item of result.items||[]){remotePhoneAckCursor=item.seq;byId('remoteReaderLastScan').textContent=item.found?'Pedido exibido no computador.':'Código recebido, mas não encontrado no backlog ativo.';}}
+  catch(error){remotePhoneConnected=false;clearInterval(remotePhonePollTimer);remotePhonePollTimer=0;byId('remoteReaderStatus').textContent=`Sessão encerrada: ${error.message||'gere outro QR no computador.'}`;stopRemoteCamera();}
+  finally{remotePhonePolling=false;}
 }
 async function toggleRemoteCamera(){
   if(remoteCameraStream){stopRemoteCamera();return;}
@@ -381,8 +401,8 @@ async function remoteCameraLoop(){
 function stopRemoteCamera(){remoteCameraActive=false;remoteCameraStream?.getTracks().forEach(track=>track.stop());remoteCameraStream=null;remoteCameraDetector=null;byId('remoteReaderCameraPanel')?.classList.add('hidden');if(byId('remoteCameraButton'))byId('remoteCameraButton').textContent='Ativar câmera traseira';}
 function sendRemoteReaderCode(raw){
   const code=cleanCode(raw).trim();if(!code||code.length>80){byId('remoteReaderStatus').textContent='Código vazio ou longo demais.';return;}
-  if(remotePhoneSocket?.readyState!==WebSocket.OPEN){byId('remoteReaderStatus').textContent='Sem conexão com o computador. Gere outro QR e conecte novamente.';return;}
-  remotePhoneSocket.send(JSON.stringify({type:'scan',code}));byId('remoteReaderLastScan').textContent=`Enviado: ${code}`;byId('remoteReaderStatus').textContent='Código enviado ao computador.';
+  if(!remotePhoneConnected){byId('remoteReaderStatus').textContent='Sem conexão com o computador. Gere outro QR e conecte novamente.';return;}
+  const endpoint=remotePhoneEndpoint(),ticket=INITIAL_PARAMS.get('t')||'';remoteBridgeCall(endpoint,'scan',{ticket,code}).then(()=>{byId('remoteReaderLastScan').textContent=`Enviado: ${code}`;byId('remoteReaderStatus').textContent='Código enviado ao computador.';}).catch(error=>{byId('remoteReaderStatus').textContent=`Falha no envio: ${error.message||'gere outro QR.'}`;});
 }
 function sendRemoteManualCode(){sendRemoteReaderCode(byId('remoteManualCode').value);byId('remoteManualCode').value='';}
 function setBacklogFilter(type,value){if(type==='action')byId('backlogActionFilter').value=value;else if(type==='reason'){byId('backlogReasonFilter').value=value;byId('backlogGroupBy').value='reason';}else byId('backlogRetentionFilter').value=value;renderBacklog();}
@@ -666,7 +686,7 @@ async function syncSheet(manual=false){
 function saveSheetSettings(){store.settings.sheetUrl=byId('sheetUrl').value.trim();store.settings.syncSeconds=Number(byId('syncEvery').value)||0;persist();startAutoSync();byId('syncStatus').textContent=store.settings.sheetUrl?'Conexão salva. A sincronização roda enquanto a página estiver aberta.':'Sem URL: importação local continua disponível.';toast(store.settings.sheetUrl?'Conexão salva.':'Frequência salva.','success');}
 function startAutoSync(){clearInterval(syncTimer);if(store.settings.sheetUrl&&store.settings.syncSeconds>0)syncTimer=setInterval(()=>syncSheet(false),store.settings.syncSeconds*1000);}
 function populateControls(){
-  byId('sheetUrl').value=store.settings.sheetUrl||'';byId('syncEvery').value=String(store.settings.syncSeconds);byId('feedbackMode').value=store.settings.feedback;byId('speakField').value=store.settings.speakField;byId('voiceRate').value=store.settings.rate;byId('errorSound').value=store.settings.errorSound;byId('defaultGroup').value=store.settings.defaultGroup;byId('repeatGuard').checked=store.settings.repeatGuard;byId('remoteReaderEndpoint').value=remoteReaderEndpoint();byId('remoteEndpointStatus').textContent=remoteReaderEndpoint()?`Serviço salvo neste aparelho: ${remoteReaderEndpoint()}`:'Serviço ainda não conectado.';updateRateLabel();refreshVoiceOptions();
+  byId('sheetUrl').value=store.settings.sheetUrl||'';byId('syncEvery').value=String(store.settings.syncSeconds);byId('feedbackMode').value=store.settings.feedback;byId('speakField').value=store.settings.speakField;byId('voiceRate').value=store.settings.rate;byId('errorSound').value=store.settings.errorSound;byId('defaultGroup').value=store.settings.defaultGroup;byId('repeatGuard').checked=store.settings.repeatGuard;byId('remoteReaderEndpoint').value=remoteReaderEndpoint();byId('remoteEndpointStatus').textContent='Endereço preenchido. A conexão será verificada ao iniciar o pareamento.';updateRateLabel();refreshVoiceOptions();
 }
 function registerServiceWorker(){if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('./sw.js').catch(error=>console.warn('Service Worker indisponível.',error));}
 function boot(){
@@ -678,11 +698,12 @@ function boot(){
   if(byId('baseCatalogUrl')&&store.settings.catalogUrl)byId('baseCatalogUrl').value=store.settings.catalogUrl;
   loadBaseCatalog(false);setInterval(()=>{if(catalogUrl())loadBaseCatalog(false);},60000);
   if(OPERATOR_MODE)showScreen('reader');
+  window.addEventListener('message',remoteBridgeMessage);
   if(REMOTE_READER_MODE)connectRemoteReaderPhone();
   if('speechSynthesis'in window)speechSynthesis.addEventListener?.('voiceschanged',refreshVoiceOptions);
   if(!REMOTE_READER_MODE)setTimeout(()=>byId('appSplash')?.classList.add('is-hidden'),650);
 }
 byId('remoteManualCode').addEventListener('keydown',event=>{if(event.key==='Enter'&&byId('remoteManualCode').value.trim()){event.preventDefault();sendRemoteManualCode();}});
-window.addEventListener('pagehide',()=>{stopRemoteCamera();remotePhoneSocket?.close();});
+window.addEventListener('pagehide',()=>{stopRemoteCamera();clearInterval(remotePhonePollTimer);clearInterval(remoteDesktopPollTimer);remoteBridgeFrame?.remove();});
 boot();
 

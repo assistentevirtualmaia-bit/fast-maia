@@ -1,22 +1,30 @@
-# FAST MAIA · leitor remoto
+FAST MAIA · leitor remoto pelo Google Apps Script
 
-Este Worker encaminha códigos de etiquetas entre um celular e o PC. Ele não recebe planilha, nome, endereço, conteúdo, entregador ou estado do pedido. O único dado de operação encaminhado é o código JMS, em uma sessão efêmera com token aleatório de 192 bits, limite de uma conexão por papel e expiração de 10 minutos.
+O FAST MAIA usa um Apps Script pequeno como ponte entre o telefone e o PC. Não exige Cloudflare, Node.js nem instalação no telefone. A ponte recebe apenas códigos JMS e mantém uma fila temporária por até 10 minutos. A planilha, nomes, endereços, conteúdo e status do pedido não passam por ela.
 
-## Publicar no Cloudflare Workers
+CONFIGURAÇÃO ÚNICA (na conta Google da operação)
 
-1. Crie ou entre em uma conta Cloudflare. O plano gratuito atende o volume esperado de uma operação pequena.
-2. Instale Node.js em um computador administrativo, baixe os arquivos do repositório para uma pasta local e abra um terminal nessa pasta.
-3. Execute `npx wrangler login` e depois `npx wrangler deploy --config fast-maia-reader-wrangler.toml`. O comando cria o Worker e a Durable Object `PairRoom`.
-4. Copie o endereço HTTPS `https://fast-maia-reader-relay.<seu-subdominio>.workers.dev` exibido ao final.
-5. No FAST MAIA publicado, abra **Ajustes → Leitor remoto**, cole esse endereço e salve no computador que ficará aberto durante a operação.
-6. Abra **Backlog → Conectar celular**, leia o QR pelo celular e autorize a câmera. A sessão vale por 10 minutos; gere outro QR quando expirar.
+1. Entre em https://script.google.com/ com a conta Google que ficará responsável pela ponte.
+2. Crie um projeto novo. No arquivo Code.gs, substitua o conteúdo pelo arquivo fast-maia-apps-script.gs deste repositório. O arquivo Relay.html não é necessário.
+3. Salve. Clique em Implantar → Nova implantação → Aplicativo da web.
+4. Em Executar como, selecione sua conta. Em Quem pode acessar, selecione Qualquer pessoa. Essa permissão é necessária para o telefone e o PC usarem o serviço sem login; o código JMS só pode ser lido com o token aleatório do QR e a sessão expira em 10 minutos.
+5. Clique em Implantar, autorize o Apps Script quando o Google pedir e copie a URL que termina em /exec.
+6. O FAST MAIA já está publicado em `https://assistentevirtualmaia-bit.github.io/fast-maia/`. Abra esse mesmo endereço no computador e no celular; abrir `index.html` do disco ou usar localhost não funciona para o pareamento remoto.
+7. No FAST MAIA do PC, abra Configurações → Leitor remoto pelo Google, cole a URL /exec e salve.
+8. Abra Backlog → Conectar celular, leia o QR pelo telefone e toque em Ativar câmera traseira.
 
-O QR encaminha o celular ao FAST MAIA pelo endereço publicado e inclui o token de sessão. O telefone abre a câmera apenas depois de tocar em **Ativar câmera traseira**. O PC recebe cada código e seleciona o pedido correspondente; a bipagem e a atualização oficial continuam no JMS.
+COMO A PONTE FUNCIONA
 
-## Segurança e limites
+- O computador cria um token aleatório e de uso temporário. O QR abre o FAST MAIA no celular com esse token.
+- O telefone envia apenas o código JMS. O computador consulta a fila a cada 0,9 segundo, localiza o pedido no backlog já carregado e mostra o detalhe.
+- A câmera abre somente depois do toque do operador e da permissão do navegador.
+- Os códigos ficam em uma fila curta nas propriedades do projeto Apps Script, até o computador confirmar ou a sessão expirar. Uma nova sessão remove registros expirados.
+- O FAST MAIA não altera a situação no sistema JMS. A bipagem oficial continua sendo feita no JMS.
 
-- O Worker libera criação de sessão somente para a origem publicada do FAST MAIA.
-- O token aleatório é usado como credencial de pareamento. Qualquer pessoa que obtenha o QR durante a validade pode entrar na sessão; não compartilhe a tela de pareamento.
-- O Worker guarda apenas o horário de expiração no armazenamento temporário da sessão e não grava códigos recebidos.
-- A sessão aceita um PC e um celular. Trocar um aparelho substitui a conexão anterior com o mesmo papel.
-- Se a organização bloquear Cloudflare Workers, câmera ou conexões WebSocket, o pareamento não funciona nessa rede.
+LIMITES E SEGURANÇA
+
+- A implantação do Google precisa permitir acesso por link (Qualquer pessoa). Quem obtiver o QR durante a janela de 10 minutos poderá entrar naquela sessão; não compartilhe a tela de pareamento.
+- O serviço executa como o proprietário do Apps Script e usa apenas as propriedades do próprio projeto. Não conceda acesso de editor ao projeto para operadores.
+- A fila aceita até 20 sessões simultâneas. Se uma sessão expirar, gere outro QR.
+- Câmera e conexão exigem HTTPS e internet nos dois aparelhos.
+- A voz continua sendo gerada pelo navegador e usa as vozes pt-BR disponíveis no aparelho.
