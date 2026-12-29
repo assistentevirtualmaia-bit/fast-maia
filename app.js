@@ -327,7 +327,7 @@ function saveRemoteReaderEndpoint(){
   localStorage.setItem(REMOTE_READER_ENDPOINT_KEY,value);byId('remoteEndpointStatus').textContent=`Serviço salvo neste aparelho: ${value}`;toast('Serviço do leitor remoto salvo.','success');
 }
 function remoteBridgeMessage(event){
-  const message=event.data||{};if(!remoteBridgeFrame||event.source!==remoteBridgeFrame.contentWindow||!/^https:\/\/[^/]+\.googleusercontent\.com$/.test(event.origin)||message.source!=='fastmaia-apps-script-relay'||message.nonce!==remoteBridgeNonce)return;
+  const message=event.data||{};const allowedOrigin=event.origin==='https://script.google.com'||/^https:\/\/[^/]+\.googleusercontent\.com$/.test(event.origin);if(!remoteBridgeFrame||event.source!==remoteBridgeFrame.contentWindow||!allowedOrigin||message.source!=='fastmaia-apps-script-relay'||message.nonce!==remoteBridgeNonce)return;
   if(message.kind==='ready'){remoteBridgeReadyResolve?.();remoteBridgeReadyResolve=null;return;}
   const pending=remoteBridgeRequests.get(message.requestId);if(!pending)return;remoteBridgeRequests.delete(message.requestId);clearTimeout(pending.timer);message.error?pending.reject(new Error(message.error)):pending.resolve(message.result);
 }

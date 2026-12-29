@@ -1,10 +1,10 @@
-const CACHE_NAME='fast-maia-shell-v22';
+const CACHE_NAME='fast-maia-shell-v23';
 const APP_FILES=[
   './index.html',
   './operacao.html',
   './app.css',
   './app-enhancements.css',
-  './app.js?v=22',
+  './app.js?v=23',
   './manifest.webmanifest',
   './manifest-operacao.webmanifest',
   './fast-maia.svg',
