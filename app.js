@@ -371,10 +371,13 @@ function handleRemoteDesktopMessage(payload){
   let message;try{message=JSON.parse(payload);}catch{return;}
   if(message.type==='connected'&&message.role==='phone'){byId('remotePairStatus').textContent='Celular conectado · pronto para ler códigos.';toast('Celular conectado como leitor.','success');return false;}
   if(message.type==='scan'){
-    const code=cleanCode(message.code).slice(0,80),item=currentBacklog().find(entry=>entry.order.id===code);
-    if(item){showScreen('backlog');selectBacklogOrder(code);byId('backlogScanFeedback').textContent=`Código recebido do celular · ${code}. Faça a bipagem oficial no JMS.`;byId('backlogScanFeedback').classList.remove('error');toast(`Pedido ${code} exibido no computador.`,'success');}
-    else{byId('remotePairStatus').textContent=`Código ${code||'vazio'} recebido, mas não está no backlog ativo da base carregada.`;toast(`O código ${code||''} não foi localizado no backlog atual.`,'error');}
-    return !!item;
+    const code=cleanCode(message.code).slice(0,80),input=byId('backlogScanInput');
+    if(!code){byId('remotePairStatus').textContent='O celular enviou um código vazio. Tente ler novamente.';return false;}
+    showScreen('backlog');input.value=code;input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true}));
+    const found=currentBacklog().some(entry=>entry.order.id===code);
+    byId('remotePairStatus').textContent=found?`Código ${code} recebido e processado no campo de bipagem.`:`Código ${code} recebido, mas não está no backlog ativo da base carregada.`;
+    if(found)toast(`Bipagem recebida do celular: ${code}.`,'success');else toast(`O código ${code} não foi localizado no backlog atual.`,'error');
+    return found;
   }
   return false;
 }
@@ -394,27 +397,27 @@ async function connectRemoteReaderPhone(){
 }
 async function pollRemotePhoneAcks(){
   if(remotePhonePolling||!remotePhoneConnected)return;remotePhonePolling=true;
-  try{const endpoint=remotePhoneEndpoint(),ticket=INITIAL_PARAMS.get('t')||'',result=await remoteBridgeCall(endpoint,'pollAcks',{ticket,after:remotePhoneAckCursor});for(const item of result.items||[]){remotePhoneAckCursor=item.seq;byId('remoteReaderLastScan').textContent=item.found?'Pedido exibido no computador.':'Código recebido, mas não encontrado no backlog ativo.';}}
+  try{const endpoint=remotePhoneEndpoint(),ticket=INITIAL_PARAMS.get('t')||'',result=await remoteBridgeCall(endpoint,'pollAcks',{ticket,after:remotePhoneAckCursor});for(const item of result.items||[]){remotePhoneAckCursor=item.seq;byId('remoteReaderLastScan').textContent=item.found?'Bipagem confirmada no computador.':'Código recebido, mas não encontrado no backlog ativo.';playTone(item.found?920:260,item.found ? .09 : .18);}}
   catch(error){remotePhoneConnected=false;clearInterval(remotePhonePollTimer);remotePhonePollTimer=0;byId('remoteReaderStatus').textContent=`Sessão encerrada: ${error.message||'gere outro QR no computador.'}`;stopRemoteCamera();}
   finally{remotePhonePolling=false;}
 }
 async function toggleRemoteCamera(){
   if(remoteCameraStream){stopRemoteCamera();return;}
   if(!navigator.mediaDevices?.getUserMedia||!('BarcodeDetector'in window)){toast('Este navegador não oferece câmera para leitura. Use Chrome ou Edge atualizado.','error');return;}
-  try{const supported=await BarcodeDetector.getSupportedFormats(),formats=['qr_code','ean_13','code_128','code_39'].filter(format=>supported.includes(format));remoteCameraDetector=new BarcodeDetector({formats});remoteCameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});const video=byId('remoteCameraVideo');video.srcObject=remoteCameraStream;await video.play();byId('remoteReaderCameraPanel').classList.remove('hidden');byId('remoteCameraButton').textContent='Desativar câmera';remoteCameraActive=true;remoteCameraLoop();}
+  try{audioContext ||= new AudioContext();audioContext.resume();audioUnlocked=true;playTone(720,.07);const supported=await BarcodeDetector.getSupportedFormats(),formats=['qr_code','ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','codabar','data_matrix','pdf417','aztec'].filter(format=>supported.includes(format));remoteCameraDetector=new BarcodeDetector(formats.length?{formats}:{});remoteCameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});const video=byId('remoteCameraVideo');video.srcObject=remoteCameraStream;await video.play();byId('remoteReaderCameraPanel').classList.remove('hidden');byId('remoteCameraButton').textContent='Desativar câmera';byId('remoteReaderStatus').textContent=`Câmera ativa · formatos disponíveis: ${formats.join(', ')||'automáticos'}. Aponte para o código.`;remoteCameraActive=true;remoteCameraLoop();}
   catch(error){stopRemoteCamera();byId('remoteReaderStatus').textContent='A câmera não abriu. Permita o acesso e tente novamente.';console.warn('Leitor remoto:',error);}
 }
 async function remoteCameraLoop(){
   if(!remoteCameraActive||!remoteCameraStream)return;
-  try{const results=await remoteCameraDetector.detect(byId('remoteCameraVideo')),code=results[0]?.rawValue?.trim()||'';if(code){remoteLastSeenAt=Date.now();if(code!==remoteLastCode||Date.now()-remoteLastSentAt>2400){remoteLastCode=code;remoteLastSentAt=Date.now();sendRemoteReaderCode(code);}}else if(Date.now()-remoteLastSeenAt>900)remoteLastCode='';}
+  try{const video=byId('remoteCameraVideo');if(video.readyState>=2){const results=await remoteCameraDetector.detect(video),code=results[0]?.rawValue?.trim()||'';if(code){remoteLastSeenAt=Date.now();if(code!==remoteLastCode||Date.now()-remoteLastSentAt>2400){remoteLastCode=code;remoteLastSentAt=Date.now();sendRemoteReaderCode(code);}}else if(Date.now()-remoteLastSeenAt>1200)remoteLastCode='';}}
   catch(error){console.warn('Falha na leitura remota:',error);}
-  if(remoteCameraActive)requestAnimationFrame(remoteCameraLoop);
+  if(remoteCameraActive)setTimeout(remoteCameraLoop,180);
 }
 function stopRemoteCamera(){remoteCameraActive=false;remoteCameraStream?.getTracks().forEach(track=>track.stop());remoteCameraStream=null;remoteCameraDetector=null;byId('remoteReaderCameraPanel')?.classList.add('hidden');if(byId('remoteCameraButton'))byId('remoteCameraButton').textContent='Ativar câmera traseira';}
 function sendRemoteReaderCode(raw){
   const code=cleanCode(raw).trim();if(!code||code.length>80){byId('remoteReaderStatus').textContent='Código vazio ou longo demais.';return;}
   if(!remotePhoneConnected){byId('remoteReaderStatus').textContent='Sem conexão com o computador. Gere outro QR e conecte novamente.';return;}
-  const endpoint=remotePhoneEndpoint(),ticket=INITIAL_PARAMS.get('t')||'';remoteBridgeCall(endpoint,'scan',{ticket,code}).then(()=>{byId('remoteReaderLastScan').textContent=`Enviado: ${code}`;byId('remoteReaderStatus').textContent='Código enviado ao computador.';}).catch(error=>{byId('remoteReaderStatus').textContent=`Falha no envio: ${error.message||'gere outro QR.'}`;});
+  const endpoint=remotePhoneEndpoint(),ticket=INITIAL_PARAMS.get('t')||'';byId('remoteReaderLastScan').textContent=`Lido: ${code} · aguardando confirmação do computador…`;remoteBridgeCall(endpoint,'scan',{ticket,code}).then(()=>{byId('remoteReaderStatus').textContent='Código enviado. Aguardando confirmação da bipagem.';}).catch(error=>{byId('remoteReaderStatus').textContent=`Falha no envio: ${error.message||'gere outro QR.'}`;});
 }
 function sendRemoteManualCode(){sendRemoteReaderCode(byId('remoteManualCode').value);byId('remoteManualCode').value='';}
 function setBacklogFilter(type,value){if(type==='action')byId('backlogActionFilter').value=value;else if(type==='reason'){byId('backlogReasonFilter').value=value;byId('backlogGroupBy').value='reason';}else byId('backlogRetentionFilter').value=value;renderBacklog();}
