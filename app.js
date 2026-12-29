@@ -339,8 +339,19 @@ function ensureRemoteBridge(endpoint){
   return remoteBridgeReadyPromise;
 }
 async function remoteBridgeCall(endpoint,operation,payload={}){
-  await ensureRemoteBridge(endpoint);const requestId=crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{remoteBridgeRequests.delete(requestId);reject(new Error('O serviço do Google não respondeu a tempo.'));},12000);remoteBridgeRequests.set(requestId,{resolve,reject,timer});remoteBridgeFrame.contentWindow.postMessage({kind:'fastmaia-call',nonce:remoteBridgeNonce,requestId,operation,payload},'*');});
+  const nonce=[...crypto.getRandomValues(new Uint8Array(16))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
+  const requestId=crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const callback=`__fastMaiaRelay_${requestId.replace(/-/g,'_')}`;
+  return new Promise((resolve,reject)=>{
+    const script=document.createElement('script');let settled=false;
+    const cleanup=()=>{if(settled)return;settled=true;clearTimeout(timer);script.remove();delete window[callback];};
+    const timer=setTimeout(()=>{cleanup();reject(new Error('O serviço do Google não respondeu a tempo.'));},20000);
+    window[callback]=response=>{if(response?.source!=='fastmaia-apps-script-relay'||response.nonce!==nonce||response.requestId!==requestId)return;cleanup();response.error?reject(new Error(response.error)):resolve(response.result);};
+    script.onerror=()=>{cleanup();reject(new Error('Não foi possível acessar o Apps Script. Confira se o app da web está publicado para acesso por link.'));};
+    const url=new URL(endpoint);url.searchParams.set('operation',operation);url.searchParams.set('callback',callback);url.searchParams.set('nonce',nonce);url.searchParams.set('requestId',requestId);
+    for(const [key,value] of Object.entries(payload))if(value!==undefined&&value!==null)url.searchParams.set(key,String(value));
+    script.src=url.toString();document.head.append(script);
+  });
 }
 async function startRemoteReaderPairing(){
   const modal=byId('remotePairModal'),status=byId('remotePairStatus');modal.classList.remove('hidden');status.textContent='Criando sessão temporária…';byId('remotePairQr').innerHTML='';

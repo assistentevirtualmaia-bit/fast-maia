@@ -9,9 +9,34 @@ const FAST_MAIA_SESSION_TTL_MS = 10 * 60 * 1000;
 const FAST_MAIA_MAX_ACTIVE_SESSIONS = 20;
 
 function doGet(e) {
+  const params = e && e.parameter || {};
+  if (params.operation) return relayJsonp_(params);
   return HtmlService.createHtmlOutputFromFile('Relay')
     .setTitle('FAST MAIA · ponte temporária de códigos JMS')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function relayJsonp_(p) {
+  const callback = String(p.callback || '');
+  if (!/^__[A-Za-z0-9_$]{1,100}$/.test(callback)) throw new Error('Callback inválido.');
+  const response = { source: 'fastmaia-apps-script-relay', nonce: String(p.nonce || ''), requestId: String(p.requestId || '') };
+  try {
+    const ticket = String(p.ticket || '');
+    switch (String(p.operation || '')) {
+      case 'create': response.result = relayCreateSession(); break;
+      case 'join': response.result = relayJoinSession(ticket, String(p.role || '')); break;
+      case 'scan': response.result = relayPushScan(ticket, String(p.code || '')); break;
+      case 'pollScans': response.result = relayPollScans(ticket, p.after); break;
+      case 'ack': response.result = relayAckScan(ticket, p.seq, String(p.found) === 'true'); break;
+      case 'pollAcks': response.result = relayPollAcks(ticket, p.after); break;
+      case 'close': response.result = relayCloseSession(ticket); break;
+      default: throw new Error('Operação inválida.');
+    }
+  } catch (error) {
+    response.error = String(error && error.message || error);
+  }
+  const data = JSON.stringify(response).replace(/[\u2028\u2029]/g, character => character === '\u2028' ? '\\u2028' : '\\u2029');
+  return ContentService.createTextOutput(callback + '(' + data + ');').setMimeType(ContentService.MimeType.JAVASCRIPT);
 }
 
 function doPost(e) {
